@@ -1,0 +1,200 @@
+import httpx
+import pytest
+
+from app.services.criteria import SearchCriteria
+from app.services.discovery import candidate_from_url, evaluate_result
+from app.services.geo import country_code, country_in_text
+from app.services.query_builder import build_queries
+from app.services.search import SearchError, SearchResult, create_provider
+from app.services.url_utils import extract_urls, normalize_url, site_key, site_root
+
+# --- URL utilities ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("HTTPS://WWW.Jane.Dev/About/?utm_source=x&id=2#top", "https://www.jane.dev/About?id=2"),
+        ("jane.dev", "https://jane.dev/"),
+        ("http://jane.dev:80/", "http://jane.dev/"),
+        ("https://jane.dev//projects//", "https://jane.dev/projects"),
+        ("mailto:jane@jane.dev", None),
+        ("javascript:void(0)", None),
+        ("ftp://jane.dev", None),
+        ("http://localhost:3000", None),
+        ("http://192.168.1.10/admin", None),
+        ("http://127.0.0.1", None),
+        ("", None),
+    ],
+)
+def test_normalize_url(raw, expected):
+    assert normalize_url(raw) == expected
+
+
+def test_site_key_and_root():
+    assert site_key("https://www.jane.dev/about") == site_key("http://jane.dev") == "jane.dev"
+    assert site_key("https://jane.github.io/portfolio/projects") == "jane.github.io/portfolio"
+    assert site_key("https://jane.github.io/") == "jane.github.io"
+    assert site_key("https://jane.vercel.app/work") == "jane.vercel.app"
+    assert site_root("https://jane.dev/blog/post-1?x=1") == "https://jane.dev/"
+    assert site_root("https://jane.github.io/portfolio/projects") == "https://jane.github.io/portfolio/"
+
+
+def test_extract_urls_dedupes_and_handles_bare_domains():
+    text = "See https://jane.dev, (https://jane.dev) and www.bob.io/work. Contact a@b.com or file.pdf"
+    assert extract_urls(text) == ["https://jane.dev/", "https://www.bob.io/work"]
+    assert extract_urls("jane.dev, bob.io/work\nresume.pdf me@x.com", allow_bare_domains=True) == [
+        "https://jane.dev/",
+        "https://bob.io/work",
+    ]
+
+
+# --- Geo -------------------------------------------------------------------
+
+
+def test_country_lookup():
+    assert country_code("united states") == "US"
+    assert country_code("UK") == "GB"
+    assert country_in_text("Austin, TX") == "United States"
+    assert country_in_text("Toronto, Ontario") == "Canada"
+    assert country_in_text("Berlin, Germany") == "Germany"
+    assert country_in_text("London, UK") == "United Kingdom"
+    assert country_in_text("somewhere nice") is None
+
+
+# --- Query builder ---------------------------------------------------------
+
+
+def test_build_queries_covers_roles_countries_and_hosts():
+    criteria = SearchCriteria(
+        titles=["Software Engineer", "Full Stack Developer"],
+        countries=["United States", "Canada"],
+        skills=["React", "Python", "Node.js"],
+        portfolio_types=["personal", "github_pages", "vercel", "netlify"],
+        excluded_keywords=["agency"],
+        excluded_domains=["example.com"],
+    )
+    queries = build_queries(criteria)
+    assert '"Software Engineer" "portfolio" "United States" -"agency" -site:example.com' in queries
+    assert any(q.startswith('site:github.io "Full Stack Developer"') and '"Canada"' in q for q in queries)
+    assert any("site:vercel.app" in q for q in queries) and any("site:netlify.app" in q for q in queries)
+    assert any('"React" "Python"' in q for q in queries)
+    assert len(queries) == len(set(queries))
+    # The first few queries already span both roles and both countries.
+    head = " ".join(queries[:4])
+    assert all(term in head for term in ("Software Engineer", "Full Stack Developer", "United States", "Canada"))
+
+
+def test_build_queries_domain_restriction_and_empty():
+    queries = build_queries(SearchCriteria(titles=["Designer"], website_domain="https://www.Example.dev/x"))
+    assert queries and all(q.startswith("site:example.dev ") for q in queries)
+    assert build_queries(SearchCriteria()) == []
+    assert build_queries(SearchCriteria(skills=["Rust"]))[0].startswith('"Rust developer"')
+
+
+# --- Discovery filtering ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "url,title,reason",
+    [
+        ("https://www.linkedin.com/in/jane", "Jane Doe - Software Engineer", "excluded domain"),
+        ("https://www.indeed.com/q-software-engineer-jobs.html", "Software Engineer Jobs", "excluded domain"),
+        ("https://github.com/jane/portfolio", "jane/portfolio", "excluded domain"),
+        ("https://blog.someone.dev/x", "25 Best Developer Portfolio Examples", "template, tutorial"),
+        ("https://acme.io/", "Free Portfolio Template for Developers", "template, tutorial"),
+        ("https://portfolio-template.vercel.app/", "John Doe", "demo or template site"),
+        ("https://acme.io/careers/engineer", "Senior Engineer", "non-portfolio page"),
+        ("https://skip.me/", "Jane Doe", "excluded domain"),
+        ("https://agency.dev/", "Jane Doe | recruitment partner", "recruit"),
+        ("https://jane.dev/", "Jane Doe from Acme Agency", "excluded keyword"),
+    ],
+)
+def test_irrelevant_results_are_rejected(url, title, reason):
+    criteria = SearchCriteria(titles=["Software Engineer"], excluded_keywords=["acme agency"])
+    candidate, why = evaluate_result(SearchResult(url=url, title=title), criteria, {"skip.me"})
+    assert candidate is None
+    assert reason in why or "template" in why
+
+
+def test_genuine_results_become_candidates():
+    criteria = SearchCriteria(titles=["Software Engineer"])
+    candidate, why = evaluate_result(
+        SearchResult(url="https://www.janedoe.dev/about?utm_source=g", title="Jane Doe - Software Engineer"), criteria
+    )
+    assert why is None
+    assert (candidate.url, candidate.site_key, candidate.platform) == ("https://www.janedoe.dev/", "janedoe.dev", None)
+
+    candidate, _ = evaluate_result(SearchResult(url="https://jane.github.io/portfolio/#work", title="Jane"), criteria)
+    assert (candidate.url, candidate.site_key, candidate.platform) == (
+        "https://jane.github.io/portfolio/",
+        "jane.github.io/portfolio",
+        "github.io",
+    )
+
+
+def test_candidate_from_url():
+    assert candidate_from_url("jane.dev/projects")[0].url == "https://jane.dev/"
+    assert candidate_from_url("https://www.linkedin.com/in/jane")[1] == "excluded domain"
+    assert candidate_from_url("http://10.0.0.5/")[1] == "invalid URL"
+
+
+# --- Providers (HTTP mocked) -----------------------------------------------
+
+
+async def test_brave_provider_requests_and_parses():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        seen["token"] = request.headers["X-Subscription-Token"]
+        return httpx.Response(
+            200,
+            json={"web": {"results": [{"url": "https://jane.dev", "title": "Jane", "description": "Engineer"}]}},
+        )
+
+    provider = create_provider("brave", "key-1", transport=httpx.MockTransport(handler))
+    provider.min_interval = 0
+    results = await provider.search('"software engineer" "portfolio"', page=2, country_code="US")
+    await provider.aclose()
+    assert results == [SearchResult(url="https://jane.dev", title="Jane", snippet="Engineer")]
+    assert seen["token"] == "key-1"
+    assert "offset=2" in seen["url"] and "count=20" in seen["url"] and "country=US" in seen["url"]
+
+
+async def test_serper_provider_requests_and_parses():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["body"] = request.content.decode()
+        seen["key"] = request.headers["X-API-KEY"]
+        return httpx.Response(200, json={"organic": [{"link": "https://bob.io", "title": "Bob", "snippet": "Dev"}]})
+
+    provider = create_provider("serper", "key-2", transport=httpx.MockTransport(handler))
+    provider.min_interval = 0
+    results = await provider.search("query", page=0, country_code="CA")
+    await provider.aclose()
+    assert results == [SearchResult(url="https://bob.io", title="Bob", snippet="Dev")]
+    assert seen["key"] == "key-2" and '"page":1' in seen["body"].replace(" ", "") and '"gl":"ca"' in seen["body"].replace(" ", "")
+
+
+async def test_provider_errors():
+    with pytest.raises(SearchError) as missing:
+        create_provider("brave", "")
+    assert missing.value.fatal
+
+    provider = create_provider("brave", "bad", transport=httpx.MockTransport(lambda r: httpx.Response(401)))
+    provider.min_interval = 0
+    with pytest.raises(SearchError) as rejected:
+        await provider.search("q")
+    assert rejected.value.fatal
+    assert await provider.search("q", page=provider.max_pages) == []
+    await provider.aclose()
+
+    with pytest.raises(SearchError):
+        create_provider("nope", "k")
+
+
+def test_search_test_endpoint_reports_missing_key(client):
+    body = client.post("/api/settings/test-search", json={}).json()
+    assert body["ok"] is False and "No API key" in body["message"]

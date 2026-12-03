@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.services import settings_service
+from app.services.search import SearchError, create_provider
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
@@ -41,6 +42,34 @@ class SettingsUpdate(BaseModel):
             if domain and domain not in cleaned:
                 cleaned.append(domain)
         return cleaned
+
+
+class SearchTest(BaseModel):
+    provider: Literal["brave", "serper"] | None = None
+    query: str = Field(default='"software engineer" "portfolio"', min_length=1, max_length=300)
+
+
+@router.post("/test-search")
+async def test_search(payload: SearchTest, db: Session = Depends(get_db)) -> dict:
+    """Run one live query against the provider to verify the stored API key."""
+    current = settings_service.load(db)
+    name = payload.provider or current.search_provider
+    try:
+        provider = create_provider(name, current.provider_key(name))
+    except SearchError as exc:
+        return {"ok": False, "provider": name, "message": str(exc), "results": []}
+    try:
+        results = await provider.search(payload.query)
+    except SearchError as exc:
+        return {"ok": False, "provider": name, "message": str(exc), "results": []}
+    finally:
+        await provider.aclose()
+    return {
+        "ok": True,
+        "provider": name,
+        "message": f"{provider.label} returned {len(results)} results.",
+        "results": [{"url": r.url, "title": r.title} for r in results[:5]],
+    }
 
 
 @router.get("")
