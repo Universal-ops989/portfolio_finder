@@ -5,14 +5,18 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import database
+from app.api import exports, imports, jobs, portfolios, stats
 from app.api import settings as settings_api
 from app.config import get_config
+from app.services.jobs import manager
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     database.run_migrations()
+    manager.recover()
     yield
+    await manager.shutdown()
 
 
 def create_app() -> FastAPI:
@@ -27,13 +31,14 @@ def create_app() -> FastAPI:
         allow_origins=get_config().cors_origin_list,
         allow_methods=["*"],
         allow_headers=["*"],
-        expose_headers=["Content-Disposition"],
+        expose_headers=["Content-Disposition", "X-Export-Count"],
     )
-    app.include_router(settings_api.router)
+    for module in (settings_api, jobs, portfolios, stats, imports, exports):
+        app.include_router(module.router)
 
     @app.get("/api/health", tags=["system"])
     def health() -> dict:
-        return {"status": "ok"}
+        return {"status": "ok", "active_jobs": len(manager.runners)}
 
     return app
 

@@ -94,7 +94,9 @@ class Fetcher:
                 self._dns_ok[host] = bool(infos) and all(
                     ipaddress.ip_address(info[4][0]).is_global for info in infos
                 )
-            except (OSError, ValueError):
+            except OSError as exc:
+                raise httpx.ConnectError(f"Could not resolve {host}") from exc
+            except ValueError:
                 self._dns_ok[host] = False
         return self._dns_ok[host]
 

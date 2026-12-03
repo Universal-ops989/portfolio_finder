@@ -13,7 +13,7 @@ def test_migrations_match_models(db_url):
 
 
 def test_health(client):
-    assert client.get("/api/health").json() == {"status": "ok"}
+    assert client.get("/api/health").json()["status"] == "ok"
 
 
 def test_settings_defaults_and_update(client):
