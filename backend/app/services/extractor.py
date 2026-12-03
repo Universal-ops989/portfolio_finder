@@ -99,7 +99,11 @@ _LOCATION_STRONG = re.compile(
     rf"(?:\b(?:based|located|living|residing|headquartered)\s+(?:in|out of)|\b(?:live|lives|reside|work)\s+in|"
     rf"\bcurrently\s+in|📍|\bLocation\s*:)\s*{_LOCATION_SEQ}"
 )
-_LOCATION_WEAK = re.compile(rf"\b(?:from|in)\s+{_LOCATION_SEQ}")
+# "from <place>" is only trusted right after a self-description ("I'm a developer from Lisbon, Portugal").
+_LOCATION_WEAK = re.compile(
+    rf"\b(?:I[’']m|I am|I come|I hail|developer|engineer|designer|programmer|scientist|student)\b"
+    rf"[^.!?\n]{{0,60}}?\bfrom\s+{_LOCATION_SEQ}"
+)
 _NAV_WORDS = {
     "home", "about", "about me", "contact", "blog", "github", "linkedin", "twitter", "resume", "cv", "view all",
     "see more", "read more", "learn more", "live demo", "live", "demo", "source", "source code", "code",
@@ -361,7 +365,14 @@ def _extract_name(home: _Doc, docs: list[_Doc], person: dict | None, out: Extrac
         name = looks_like_name(raw)
         if not name and allow_single:
             token = _squash(raw).split()[0] if _squash(raw) else ""
-            if _NAME_TOKEN.fullmatch(token) and token.lower() not in NON_NAME_WORDS | _NOT_A_NAME_AFTER_INTRO and len(token) > 2:
+            lowered = token.lower()
+            # "I'm Doing ..." / "I'm Building ..." are verbs, not first names.
+            if (
+                _NAME_TOKEN.fullmatch(token)
+                and lowered not in NON_NAME_WORDS | _NOT_A_NAME_AFTER_INTRO
+                and len(token) > 2
+                and not lowered.endswith("ing")
+            ):
                 name, score = token, score - 50
         if name:
             if _name_matches_domain(name, out.portfolio_url):
@@ -374,7 +385,15 @@ def _extract_name(home: _Doc, docs: list[_Doc], person: dict | None, out: Extrac
         if doc.kind not in ("home", "about"):
             continue
         for match in _INTRO_NAME.finditer(doc.text[:6000]):
-            tokens = match.group(1).split()
+            tokens = []
+            for token in match.group(1).split():
+                if token in ("I", "I'm", "I’m", "My"):
+                    break
+                # A full stop ends the sentence unless it follows an initial ("Josh W. Comeau").
+                sentence_end = token.endswith(".") and len(token) > 2
+                tokens.append(token.rstrip(".") if sentence_end else token)
+                if sentence_end:
+                    break
             while tokens and tokens[-1].lower().strip(".,") in NON_NAME_WORDS | _NOT_A_NAME_AFTER_INTRO:
                 tokens.pop()
             if tokens and tokens[0].lower() not in _NOT_A_NAME_AFTER_INTRO:

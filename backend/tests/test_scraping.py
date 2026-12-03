@@ -299,3 +299,17 @@ async def test_ai_refine_only_accepts_values_present_on_the_site():
     refused_client, _ = _fake_client(None, stop_reason="refusal")
     refused = await llm.refine(data, api_key="k", model="claude-haiku-5-5", client=refused_client)
     assert not refused.applied and "declined" in refused.error
+
+
+def test_intro_verbs_and_passing_mentions_are_not_names_or_locations():
+    html = (
+        "<html><head><title>overreacted</title></head><body><h1>What I'm Doing now</h1>"
+        "<p>I'm Building things. Last year I spoke at a conference in Japan and travelled from Japan to Peru.</p>"
+        "</body></html>"
+    )
+    data = extract([Page("https://blog.example.dev/", "home", html)], "https://blog.example.dev/")
+    assert data.full_name is None and data.country is None and data.location is None
+
+    html = "<html><body><p>Hi, I'm Ana. I'm a frontend developer from Lisbon, Portugal.</p></body></html>"
+    data = extract([Page("https://ana.example.dev/", "home", html)], "https://ana.example.dev/")
+    assert data.full_name == "Ana" and data.location == "Lisbon, Portugal" and data.country == "Portugal"
