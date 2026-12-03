@@ -110,3 +110,20 @@ def country_in_text(text: str) -> str | None:
         if re.search(rf"(?<!\w){re.escape(province)}(?!\w)", text):
             return "Canada"
     return None
+
+
+def trim_location(text: str) -> str:
+    """Cut a captured location phrase right after its country / state, dropping trailing words."""
+    text = " ".join(text.split()).strip(" ,.;:-")
+    ends = [m.end() for m in (_COUNTRY_RE.search(text), _ALIAS_RE.search(text)) if m]
+    abbr = re.search(r",\s*([A-Z]{2})\b", text)
+    if abbr and (abbr.group(1) in _STATE_ABBR or abbr.group(1) in _PROVINCE_ABBR):
+        ends.append(abbr.end())
+    for region in (*US_STATES, *CA_PROVINCES):
+        match = re.search(rf"(?<!\w){re.escape(region)}(?!\w)", text)
+        if match:
+            ends.append(match.end())
+    if ends:
+        return text[: max(ends)].strip(" ,")
+    # No recognisable region: keep the first comma-separated group, at most three words.
+    return " ".join(text.split(",")[0].split()[:3])
