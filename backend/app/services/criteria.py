@@ -101,6 +101,6 @@ class SearchCriteria(BaseModel):
         return self.titles or self.keywords
 
     def summary(self) -> str:
-        who = ", ".join(self.role_terms[:3]) or "Portfolios"
-        where = ", ".join(([self.city] if self.city else []) + self.countries[:2])
+        who = ", ".join(self.role_terms[:3] or self.skills[:3]) or "Portfolios"
+        where = ", ".join([p for p in (self.city, self.state) if p] + self.countries[:2])
         return f"{who} in {where}" if where else who

@@ -113,7 +113,7 @@ async def create_job(payload: JobCreate, db: Session = Depends(get_db)) -> dict:
     provider = criteria.provider or settings.search_provider
     queries = build_queries(criteria, provider)
     if not queries:
-        raise HTTPException(422, "Add at least one professional title, keyword, skill or location to search for.")
+        raise HTTPException(422, "Describe who you are looking for (title, skill or keyword) or where (country, state or city).")
     if PROVIDERS[provider].requires_key and not settings.provider_key(provider):
         raise HTTPException(
             400, f"No API key is configured for {PROVIDERS[provider].label}. Add one on the Settings page."

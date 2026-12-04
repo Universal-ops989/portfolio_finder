@@ -198,3 +198,24 @@ async def test_provider_errors():
 def test_search_test_endpoint_reports_missing_key(client):
     body = client.post("/api/settings/test-search", json={}).json()
     assert body["ok"] is False and "No API key" in body["message"]
+
+
+def test_location_alone_is_enough_for_web_search():
+    queries = build_queries(SearchCriteria(countries=["United States"], state="Oregon", portfolio_types=["personal", "github_pages"]))
+    assert '"portfolio" "about me" "Oregon" "United States"' in queries
+    assert 'site:github.io "portfolio" "Oregon" "United States"' in queries
+    assert all('"Oregon"' in q and '""' not in q and "  " not in q for q in queries) and len(queries) >= 8
+    assert build_queries(SearchCriteria(city="Austin"))[0] == '"portfolio" "about me" "Austin"'
+    # Describing the person still works exactly as before, and nothing at all is still rejected.
+    assert build_queries(SearchCriteria(titles=["Designer"], city="Austin"))[0] == '"Designer" "portfolio" "Austin"'
+    assert build_queries(SearchCriteria()) == []
+    assert SearchCriteria(state="Oregon", countries=["United States"]).summary() == "Portfolios in Oregon, United States"
+
+
+def test_location_only_job_is_accepted(client):
+    client.put("/api/settings", json={"serper_api_key": "test-key-12345678", "search_provider": "serper"})
+    preview = client.post("/api/jobs/preview", json={"state": "Oregon"}).json()
+    assert preview["queries"][0] == '"portfolio" "about me" "Oregon"'
+    created = client.post("/api/jobs", json={"criteria": {"state": "Oregon"}, "start": False})
+    assert created.status_code == 201 and created.json()["name"] == "Portfolios in Oregon"
+    assert client.post("/api/jobs", json={"criteria": {}, "start": False}).status_code == 422
