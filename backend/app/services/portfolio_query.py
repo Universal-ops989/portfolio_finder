@@ -17,6 +17,7 @@ SORTABLE = {
     "portfolio_url": Portfolio.portfolio_url,
     "website_status": Portfolio.website_status,
     "business_email": Portfolio.business_email,
+    "business_phone": Portfolio.business_phone,
 }
 
 
@@ -35,6 +36,7 @@ class PortfolioFilters(BaseModel):
     website_status: Literal["active", "unavailable"] | None = None
     job_id: int | None = None
     has_email: bool | None = None
+    has_phone: bool | None = None
     has_github: bool | None = None
     has_linkedin: bool | None = None
     has_resume: bool | None = None
@@ -54,7 +56,7 @@ def apply_filters(query: Select, f: PortfolioFilters) -> Select:
         pattern = _like(f.q.strip())
         columns = (
             Portfolio.full_name, Portfolio.professional_title, Portfolio.portfolio_url, Portfolio.location,
-            Portfolio.country, Portfolio.business_email, Portfolio.skills_text, Portfolio.experience,
+            Portfolio.country, Portfolio.business_email, Portfolio.business_phone, Portfolio.skills_text, Portfolio.experience,
             Portfolio.matched_role,
         )
         query = query.where(or_(*(func.lower(cast(c, String)).like(pattern, escape="\\") for c in columns)))
@@ -100,6 +102,7 @@ def apply_filters(query: Select, f: PortfolioFilters) -> Select:
         query = query.where(Portfolio.job_id == f.job_id)
     for flag, column in (
         (f.has_email, Portfolio.business_email),
+        (f.has_phone, Portfolio.business_phone),
         (f.has_github, Portfolio.github),
         (f.has_linkedin, Portfolio.linkedin),
         (f.has_resume, Portfolio.resume_url),
@@ -133,6 +136,7 @@ def serialize(p: Portfolio, *, detail: bool = False) -> dict:
         "linkedin": p.linkedin,
         "contact_page": p.contact_page,
         "business_email": p.business_email,
+        "business_phone": p.business_phone,
         "resume_url": p.resume_url,
         "website_status": p.website_status,
         "match_score": p.match_score,

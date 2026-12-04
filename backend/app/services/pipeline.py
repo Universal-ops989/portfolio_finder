@@ -52,6 +52,7 @@ async def process_site(
         url,
         titles=criteria.titles if criteria else None,
         skills=criteria.skills if criteria else None,
+        collect_phone=settings.collect_phone,
     )
     ai = None
     if settings.ai_enabled and settings.anthropic_api_key:

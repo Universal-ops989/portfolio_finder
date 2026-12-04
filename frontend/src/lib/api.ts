@@ -169,6 +169,7 @@ export interface Portfolio {
   linkedin: string | null;
   contact_page: string | null;
   business_email: string | null;
+  business_phone: string | null;
   resume_url: string | null;
   website_status: "active" | "unavailable";
   match_score: number;
@@ -217,6 +218,7 @@ export interface PortfolioFilters {
   website_status?: "active" | "unavailable";
   job_id?: number;
   has_email?: boolean;
+  has_phone?: boolean;
   has_github?: boolean;
   has_linkedin?: boolean;
   has_resume?: boolean;
@@ -274,6 +276,7 @@ export interface Settings {
   excluded_domains: string[];
   max_pages_per_site: number;
   use_browser: boolean;
+  collect_phone: boolean;
   ai_enabled: boolean;
   ai_model: string;
   secrets: Record<"brave_api_key" | "serper_api_key" | "github_api_key" | "anthropic_api_key", SecretState>;

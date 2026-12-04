@@ -1,14 +1,16 @@
 """Rule-based extraction of professional information from scraped pages.
 
 Every value comes from text or links actually present on the site. Fields that
-cannot be found stay None / empty - nothing is guessed. Phone numbers and
-street addresses are deliberately never collected.
+cannot be found stay None / empty - nothing is guessed. A phone number is only
+taken when the owner published it for contact (a tel: link or a labelled
+number), and only when that option is enabled. Street addresses are never
+collected.
 """
 import json
 import re
 from collections import Counter
 from dataclasses import dataclass, field
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 from bs4 import BeautifulSoup, NavigableString, Tag
 
@@ -131,6 +133,7 @@ class Extracted:
     linkedin: str | None = None
     contact_page: str | None = None
     business_email: str | None = None
+    business_phone: str | None = None
     resume_url: str | None = None
     education: list[str] = field(default_factory=list)
     projects: list[dict] = field(default_factory=list)
@@ -623,6 +626,45 @@ def _extract_email(docs: list[_Doc], out: Extracted) -> None:
         out.set("business_email", address, source)
 
 
+_PHONE_LABELLED = re.compile(
+    r"(?:\b(?:phone|tel|telephone|mobile|cell|call(?: me)?(?: at| on)?|whatsapp)\b\.?\s*(?:number)?\s*[:\-–]?\s*|[☎📞📱]\s*)"
+    r"(\+?\(?\d[\d\s().\-]{6,20}\d)",
+    re.I,
+)
+
+
+def normalize_phone(raw: str) -> str | None:
+    """Tidy a published phone number; None when it does not look like one."""
+    raw = " ".join(raw.replace("\u00a0", " ").split()).strip(" .-")
+    digits = re.sub(r"\D", "", raw)
+    if not 8 <= len(digits) <= 15 or len(set(digits)) < 3:
+        return None
+    if re.fullmatch(r"(19|20)\d{2}\s*[-–]\s*(19|20)\d{2}", raw):  # "2019 - 2023" is a date range
+        return None
+    cleaned = re.sub(r"[^\d+()\s.\-]", "", raw)
+    return ("+" if cleaned.startswith("+") else "") + re.sub(r"\s+", " ", cleaned.lstrip("+")).strip()
+
+
+def _extract_phone(docs: list[_Doc], out: Extracted) -> None:
+    """Phone number the owner published for contact: tel: links first, then labelled numbers."""
+    for doc in docs:
+        if doc.kind not in ("home", "contact", "about"):
+            continue
+        for anchor in doc.soup.find_all("a", href=re.compile(r"^tel:", re.I)):
+            phone = normalize_phone(unquote(anchor["href"][4:]))
+            if phone:
+                out.set("business_phone", phone, doc.url)
+                return
+    for doc in sorted(docs, key=lambda d: d.kind != "contact"):
+        if doc.kind not in ("home", "contact", "about"):
+            continue
+        for match in _PHONE_LABELLED.finditer(doc.text):
+            phone = normalize_phone(match.group(1))
+            if phone:
+                out.set("business_phone", phone, doc.url)
+                return
+
+
 def _extract_experience(docs: list[_Doc], out: Extracted) -> None:
     years: list[tuple[int, str]] = []
     for doc in docs:
@@ -726,7 +768,14 @@ def _extract_projects(docs: list[_Doc], out: Extracted) -> None:
 # -- entry point --------------------------------------------------------------
 
 
-def extract(pages: list[Page], root_url: str, *, titles: list[str] | None = None, skills: list[str] | None = None) -> Extracted:
+def extract(
+    pages: list[Page],
+    root_url: str,
+    *,
+    titles: list[str] | None = None,
+    skills: list[str] | None = None,
+    collect_phone: bool = True,
+) -> Extracted:
     """Build a structured record from the scraped pages of one site."""
     out = Extracted(portfolio_url=root_url)
     docs = [_parse(page) for page in pages]
@@ -744,6 +793,8 @@ def extract(pages: list[Page], root_url: str, *, titles: list[str] | None = None
     _extract_location(docs, person, out)
     _extract_links(home, docs, out)
     _extract_email(docs, out)
+    if collect_phone:
+        _extract_phone(docs, out)
     _extract_experience(docs, out)
     _extract_education(docs, out)
     _extract_projects(docs, out)

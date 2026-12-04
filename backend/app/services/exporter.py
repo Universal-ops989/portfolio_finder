@@ -1,6 +1,7 @@
 """Export portfolios to Excel, CSV, JSON and plain text."""
 import io
 import json
+import re
 from datetime import datetime
 
 import pandas as pd
@@ -22,6 +23,7 @@ COLUMNS: list[tuple[str, str]] = [
     ("LinkedIn", "linkedin"),
     ("Contact Page", "contact_page"),
     ("Business Email", "business_email"),
+    ("Business Phone", "business_phone"),
     ("Resume URL", "resume_url"),
     ("Education", "education"),
     ("Projects", "projects"),
@@ -69,6 +71,7 @@ def portfolio_record(p: Portfolio) -> dict:
         "linkedin": p.linkedin,
         "contact_page": p.contact_page,
         "business_email": p.business_email,
+        "business_phone": p.business_phone,
         "resume_url": p.resume_url,
         "education": p.education or [],
         "projects": p.projects or [],
@@ -81,8 +84,13 @@ def portfolio_record(p: Portfolio) -> dict:
     }
 
 
+_PLAIN_PHONE = re.compile(r"\+?\d[\d\s().]{6,24}")
+
+
 def _safe_cell(value):
     """Neutralise spreadsheet formula injection from scraped text."""
+    if isinstance(value, str) and _PLAIN_PHONE.fullmatch(value):
+        return value  # "+1 512 555 0100" is a phone number, not a formula
     if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
         return "'" + value
     return value

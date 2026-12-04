@@ -129,10 +129,10 @@ def classify(data: Extracted, criteria: SearchCriteria | None = None, min_score:
     )
     component(
         "profile_links",
-        (4 * bool(data.github) + 4 * bool(data.linkedin) + 2 * bool(data.business_email or data.contact_page)) / 10,
+        (4 * bool(data.github) + 4 * bool(data.linkedin) + 2 * bool(data.business_email or data.business_phone or data.contact_page)) / 10,
         ", ".join(
             n
-            for n, ok in (("GitHub", data.github), ("LinkedIn", data.linkedin), ("contact", data.business_email or data.contact_page))
+            for n, ok in (("GitHub", data.github), ("LinkedIn", data.linkedin), ("contact", data.business_email or data.business_phone or data.contact_page))
             if ok
         )
         or "no professional links",

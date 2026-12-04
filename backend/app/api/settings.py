@@ -23,6 +23,7 @@ class SettingsUpdate(BaseModel):
     excluded_domains: list[str] | None = None
     max_pages_per_site: int | None = Field(default=None, ge=1, le=20)
     use_browser: bool | None = None
+    collect_phone: bool | None = None
     ai_enabled: bool | None = None
     ai_model: str | None = Field(default=None, min_length=1, max_length=100)
     # Send a value to store it, an empty string to clear it, or omit to keep it.

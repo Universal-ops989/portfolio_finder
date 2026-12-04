@@ -6,7 +6,7 @@ import pytest
 from app.services import llm
 from app.services.classifier import classify, score_label
 from app.services.criteria import SearchCriteria
-from app.services.extractor import extract, looks_like_name, prettify_role
+from app.services.extractor import extract, looks_like_name, normalize_phone, prettify_role
 from app.services.pipeline import process_site
 from app.services.scraper.crawler import Page, needs_javascript, scrape_site, select_links
 from app.services.scraper.fetcher import Fetcher
@@ -161,10 +161,29 @@ def test_extract_full_profile():
     assert data.has_intro and data.has_about and data.has_projects_section and data.has_experience_section
 
 
-def test_extract_never_collects_phone_numbers():
+def test_published_phone_is_collected_only_when_enabled():
     data = _jane()
-    stored = " ".join(str(v) for k, v in vars(data).items() if k != "text")
-    assert "555" not in stored and "tel:" not in stored
+    assert data.business_phone == "+15125550100"  # from the tel: link in the footer
+    assert data.sources["business_phone"] == "https://janedoe.dev/"
+
+    pages = [Page("https://janedoe.dev/", "home", sites.JANE_HOME)]
+    disabled = extract(pages, "https://janedoe.dev/", collect_phone=False)
+    stored = " ".join(str(v) for k, v in vars(disabled).items() if k != "text")
+    assert disabled.business_phone is None and "555" not in stored
+
+
+def test_phone_needs_a_label_or_call_link():
+    def phone(body):
+        html = f"<html><body><h1>Hi, I'm Ana Silva</h1>{body}</body></html>"
+        return extract([Page("https://ana.example.dev/", "home", html)], "https://ana.example.dev/").business_phone
+
+    assert phone("<p>Phone: +351 912 345 678</p>") == "+351 912 345 678"
+    assert phone("<p>Call me at (512) 555-0142 anytime.</p>") == "(512) 555-0142"
+    assert phone('<a href="tel:%2B44%2020%207946%200958">Ring</a>') == "+44 20 7946 0958"
+    # Unlabelled digit runs, years, ids and too-short numbers are not phone numbers.
+    assert phone("<p>Worked 2019 - 2023 on order 4915123456789 for 1500000 users.</p>") is None
+    assert phone("<p>Tel: 12345</p>") is None
+    assert normalize_phone("2019 - 2023") is None and normalize_phone("0000000000") is None
 
 
 def test_missing_fields_stay_empty():

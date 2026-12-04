@@ -110,6 +110,8 @@ class Portfolio(Base):
     linkedin: Mapped[str | None] = mapped_column(String(512), nullable=True)
     contact_page: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     business_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    # Only a number the owner published for contact (a tel: link or a labelled number).
+    business_phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
     resume_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     education: Mapped[list] = mapped_column(JSON, default=list)
     projects: Mapped[list] = mapped_column(JSON, default=list)

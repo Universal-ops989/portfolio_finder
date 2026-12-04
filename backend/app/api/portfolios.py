@@ -28,6 +28,7 @@ def filters_from_query(
     website_status: Literal["active", "unavailable"] | None = None,
     job_id: int | None = None,
     has_email: bool | None = None,
+    has_phone: bool | None = None,
     has_github: bool | None = None,
     has_linkedin: bool | None = None,
     has_resume: bool | None = None,
@@ -35,7 +36,7 @@ def filters_from_query(
     return PortfolioFilters(
         q=q, countries=countries, roles=roles, skills=skills, location=location, min_score=min_score, max_score=max_score,
         favorite=favorite, validity=validity, website_status=website_status, job_id=job_id,
-        has_email=has_email, has_github=has_github, has_linkedin=has_linkedin, has_resume=has_resume,
+        has_email=has_email, has_phone=has_phone, has_github=has_github, has_linkedin=has_linkedin, has_resume=has_resume,
     )
 
 

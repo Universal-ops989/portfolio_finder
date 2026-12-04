@@ -131,7 +131,7 @@ def save_result(db: Session, job: SearchJob, site: Site, result: SiteResult) -> 
     portfolio.portfolio_url = site.url
     for name in (
         "full_name", "professional_title", "matched_role", "country", "location", "experience",
-        "years_experience", "github", "linkedin", "contact_page", "business_email", "resume_url", "source_url",
+        "years_experience", "github", "linkedin", "contact_page", "business_email", "business_phone", "resume_url", "source_url",
     ):
         setattr(portfolio, name, getattr(data, name))
     portfolio.skills = list(data.skills)

@@ -59,7 +59,7 @@ import {
 import { formatDate, hostOf } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-type ColumnKey = "title" | "location" | "skills" | "score" | "email" | "links" | "years" | "status" | "scraped" | "url";
+type ColumnKey = "title" | "location" | "skills" | "score" | "email" | "phone" | "links" | "years" | "status" | "scraped" | "url";
 
 const COLUMNS: { key: ColumnKey; label: string; sort?: string; defaultVisible: boolean }[] = [
   { key: "title", label: "Title", sort: "professional_title", defaultVisible: true },
@@ -67,6 +67,7 @@ const COLUMNS: { key: ColumnKey; label: string; sort?: string; defaultVisible: b
   { key: "skills", label: "Skills", defaultVisible: true },
   { key: "score", label: "Score", sort: "match_score", defaultVisible: true },
   { key: "email", label: "Email", sort: "business_email", defaultVisible: true },
+  { key: "phone", label: "Phone", sort: "business_phone", defaultVisible: true },
   { key: "links", label: "Links", defaultVisible: true },
   { key: "years", label: "Experience", sort: "years_experience", defaultVisible: false },
   { key: "status", label: "Website", sort: "website_status", defaultVisible: false },
@@ -79,7 +80,7 @@ const VALIDITY_ITEMS = [
   { value: "rejected", label: "Rejected sites" },
   { value: "all", label: "All scraped sites" },
 ];
-const STORAGE_KEY = "portfolio-table-columns";
+const STORAGE_KEY = "portfolio-table-columns-v2";
 
 function useDebounced<T>(value: T, delay = 300): T {
   const [debounced, setDebounced] = useState(value);
@@ -210,7 +211,7 @@ export function PortfolioTable({ savedOnly = false }: { savedOnly?: boolean }) {
     (filters.countries?.length ?? 0) +
     (filters.roles?.length ?? 0) +
     (filters.skills?.length ?? 0) +
-    [filters.location || undefined, filters.min_score, filters.max_score, filters.job_id, filters.website_status, filters.has_email, filters.has_github, filters.has_linkedin, filters.has_resume].filter(
+    [filters.location || undefined, filters.min_score, filters.max_score, filters.job_id, filters.website_status, filters.has_email, filters.has_phone, filters.has_github, filters.has_linkedin, filters.has_resume].filter(
       (v) => v !== undefined,
     ).length +
     (filters.validity !== (savedOnly ? "all" : "valid") ? 1 : 0);
@@ -277,7 +278,7 @@ export function PortfolioTable({ savedOnly = false }: { savedOnly?: boolean }) {
               setSearch(e.target.value);
               setPage(1);
             }}
-            placeholder="Search name, title, skills, URL…"
+            placeholder="Search name, title, skills, phone, URL…"
             aria-label="Search portfolios"
             className="pl-8"
           />
@@ -414,6 +415,7 @@ export function PortfolioTable({ savedOnly = false }: { savedOnly?: boolean }) {
               <Label>Must have</Label>
               <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
                 <TriState label="Email" value={filters.has_email} onChange={(v) => update({ has_email: v })} />
+                <TriState label="Phone" value={filters.has_phone} onChange={(v) => update({ has_phone: v })} />
                 <TriState label="GitHub" value={filters.has_github} onChange={(v) => update({ has_github: v })} />
                 <TriState label="LinkedIn" value={filters.has_linkedin} onChange={(v) => update({ has_linkedin: v })} />
                 <TriState label="Resume" value={filters.has_resume} onChange={(v) => update({ has_resume: v })} />
@@ -533,6 +535,17 @@ export function PortfolioTable({ savedOnly = false }: { savedOnly?: boolean }) {
                       {p.business_email ? (
                         <a href={`mailto:${p.business_email}`} className="hover:text-primary hover:underline">
                           {p.business_email}
+                        </a>
+                      ) : (
+                        <span className="text-muted-foreground">–</span>
+                      )}
+                    </TableCell>
+                  )}
+                  {show("phone") && (
+                    <TableCell className="whitespace-nowrap tabular-nums" onClick={(e) => p.business_phone && e.stopPropagation()}>
+                      {p.business_phone ? (
+                        <a href={`tel:${p.business_phone.replace(/[^+\d]/g, "")}`} className="hover:text-primary hover:underline">
+                          {p.business_phone}
                         </a>
                       ) : (
                         <span className="text-muted-foreground">–</span>
