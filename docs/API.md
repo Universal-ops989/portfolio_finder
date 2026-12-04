@@ -68,7 +68,7 @@ Statuses: `pending`, `running`, `paused`, `stopped`, `completed`, `failed`.
 }
 ```
 
-At least one of `titles`, `keywords` or `skills` is required; with `"provider": "github"` a location (`city`, `state` or `countries`) is enough. `provider` is `brave`, `serper`, `github` or `null` for the configured default. `required_fields` may contain `full_name`, `professional_title`, `location`, `skills`, `projects`, `github`, `linkedin`, `business_email`, `business_phone`, `resume_url`.
+Either describe who to find (`titles`, `keywords` or `skills`) or where (`countries`, `state` or `city`); one of the two is enough. `provider` is `brave`, `serper`, `github` or `null` for the configured default. `required_fields` may contain `full_name`, `professional_title`, `location`, `skills`, `projects`, `github`, `linkedin`, `business_email`, `business_phone`, `resume_url`.
 
 ### Progress object
 

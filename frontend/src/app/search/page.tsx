@@ -108,8 +108,8 @@ export default function SearchPage() {
   const providerItems = (options?.providers ?? []).map((p) => ({ value: p.value, label: p.requires_key ? p.label : `${p.label} (free, no key)` }));
   const isGitHub = provider === "github";
   const hasLocation = criteria.countries.length > 0 || Boolean(criteria.city) || Boolean(criteria.state);
-  // GitHub can search by location alone; web search needs something to describe the person.
-  const canSearch = criteria.titles.length + criteria.keywords.length + criteria.skills.length > 0 || (isGitHub && hasLocation);
+  // Either part is enough: who to look for, or where.
+  const canSearch = criteria.titles.length + criteria.keywords.length + criteria.skills.length > 0 || hasLocation;
   const providerKey = `${provider}_api_key` as keyof Settings["secrets"];
   const missingKey = settings && providerInfo?.requires_key !== false ? !settings.secrets[providerKey]?.configured : false;
 
@@ -189,7 +189,7 @@ export default function SearchPage() {
           <Card size="sm">
             <CardHeader>
               <CardTitle>Who</CardTitle>
-              <CardDescription>At least one title, keyword or skill is required.</CardDescription>
+              <CardDescription>Optional. Leave empty to find any portfolio in the location below.</CardDescription>
             </CardHeader>
             <CardContent className="grid gap-4 md:grid-cols-2">
               <Field label="Professional titles" htmlFor="titles" hint="Each title is searched separately.">
@@ -219,7 +219,9 @@ export default function SearchPage() {
             <CardHeader>
               <CardTitle>Where</CardTitle>
               <CardDescription>
-                {isGitHub ? "The most specific place is used: city, then state or province, then countries." : "Leave empty to search worldwide."}
+                {isGitHub
+                  ? "The most specific place is used: city, then state or province, then countries."
+                  : "A location on its own is enough. Leave empty to search worldwide for the people described above."}
               </CardDescription>
             </CardHeader>
             <CardContent className="grid gap-4 md:grid-cols-3">
@@ -341,7 +343,7 @@ export default function SearchPage() {
               </div>
               {!canSearch && (
                 <p className="text-xs text-muted-foreground">
-                  {isGitHub ? "Add a location, skill, title or keyword to enable the search." : "Add a title, keyword or skill to enable the search."}
+                  Fill in “Who” or “Where” to enable the search.
                 </p>
               )}
             </CardContent>

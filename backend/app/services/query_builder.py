@@ -17,6 +17,19 @@ HOST_TEMPLATES = (
     'site:{host} "{role}" "portfolio"',
     'site:{host} "{role}" "about me"',
 )
+# Used when only a location is given: phrases typical of any personal portfolio.
+GENERIC_PERSONAL_TEMPLATES = (
+    '"portfolio" "about me"',
+    '"personal website" "portfolio"',
+    '"my portfolio" "resume"',
+    '"portfolio" "developer" "hi, i\'m"',
+    '"portfolio" "designer" "about me"',
+    '"portfolio" "engineer" "projects"',
+)
+GENERIC_HOST_TEMPLATES = (
+    'site:{host} "portfolio"',
+    'site:{host} "about me" "projects"',
+)
 HOSTS_BY_TYPE: dict[str, tuple[str, ...]] = {
     "github_pages": ("github.io",),
     "vercel": ("vercel.app",),
@@ -111,8 +124,15 @@ def build_queries(criteria: SearchCriteria, provider: str | None = None) -> list
     roles = criteria.role_terms
     if not roles:
         roles = [f"{s} developer" for s in criteria.skills[:3]]
-    if not roles:
+    locations = _locations(criteria)
+    # "Who" is optional: with only a location, search for any personal portfolio there.
+    generic = not roles
+    if generic and locations == [""]:
         return []
+    if generic:
+        roles = [""]
+    personal_templates = GENERIC_PERSONAL_TEMPLATES if generic else PERSONAL_TEMPLATES
+    host_templates = GENERIC_HOST_TEMPLATES if generic else HOST_TEMPLATES
 
     extra_keywords = criteria.keywords[:2] if criteria.titles else []
     suffix_parts = [_quote(k) for k in extra_keywords]
@@ -120,8 +140,7 @@ def build_queries(criteria: SearchCriteria, provider: str | None = None) -> list
     suffix_parts += [f"-site:{d}" for d in criteria.excluded_domains[:4]]
     suffix = " ".join(suffix_parts)
 
-    locations = _locations(criteria)
-    skill_group = " ".join(_quote(s) for s in criteria.skills[:2])
+    skill_group = "" if generic else " ".join(_quote(s) for s in criteria.skills[:2])
 
     def finish(*parts: str) -> str:
         return " ".join(p for p in (*parts, suffix) if p).strip()
@@ -131,23 +150,23 @@ def build_queries(criteria: SearchCriteria, provider: str | None = None) -> list
 
     if criteria.website_domain:
         domain = criteria.website_domain.lstrip(".")
-        for template in PERSONAL_TEMPLATES[:3]:
+        for template in personal_templates[:3]:
             streams.append(
                 [finish(f"site:{domain}", template.format(role=r), loc) for r in roles for loc in locations]
             )
     else:
         if "personal" in criteria.portfolio_types:
-            for template in PERSONAL_TEMPLATES:
+            for template in personal_templates:
                 streams.append([finish(template.format(role=r), loc) for r in roles for loc in locations])
             if skill_group:
                 streams.append(
                     [finish(_quote(r), skill_group, '"portfolio"', loc) for r in roles for loc in locations]
                 )
-            for skill in criteria.skills[:4]:
+            for skill in [] if generic else criteria.skills[:4]:
                 streams.append([finish(_quote(r), _quote(skill), '"personal website"') for r in roles])
         for portfolio_type in criteria.portfolio_types:
             for host in HOSTS_BY_TYPE.get(portfolio_type, ()):
-                for template in HOST_TEMPLATES:
+                for template in host_templates:
                     streams.append(
                         [
                             finish(template.format(host=host, role=r), loc)
