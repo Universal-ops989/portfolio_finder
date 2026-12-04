@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, ExternalLink, Loader2, Pause, Play, RefreshCw, Square, Wifi, WifiOff } from "lucide-react";
+import { Activity, ExternalLink, FastForward, Loader2, Pause, Play, RefreshCw, Square, Wifi, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -100,6 +100,21 @@ function LiveMonitor() {
       toast.success(success);
       void mutateJobs();
       void mutateFailed();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const continueSearch = async () => {
+    if (jobId === null) return;
+    setBusy("continue");
+    try {
+      const created = await api<Job>(`/api/jobs/${jobId}/continue`, { method: "POST" });
+      toast.success("Search continued", { description: "Picking up where this search stopped." });
+      void mutateJobs();
+      router.replace(`/live?job=${created.id}`);
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
@@ -303,7 +318,18 @@ function LiveMonitor() {
       )}
 
       {status === "completed" && (
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {job?.can_continue && (
+            <>
+              <span className="mr-auto text-sm text-muted-foreground">
+                This search stopped at its maximum of {job.criteria.max_results?.toLocaleString()} websites. More result pages are still unread.
+              </span>
+              <Button variant="outline" disabled={busy !== null} onClick={continueSearch}>
+                {busy === "continue" ? <Loader2 className="size-3.5 animate-spin" /> : <FastForward className="size-3.5" />}
+                Continue search
+              </Button>
+            </>
+          )}
           <Button nativeButton={false} render={<Link href={`/portfolios?job=${jobId}`} />}>View this job&apos;s portfolios</Button>
         </div>
       )}

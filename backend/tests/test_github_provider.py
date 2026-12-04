@@ -31,7 +31,8 @@ class FakeGitHub:
         if request.url.path == "/search/repositories" and "user:ana" in q:
             return httpx.Response(200, json={"items": [
                 _repo("ana", "ana.github.io", "https://ana.dev"),
-                _repo("Bob", "bob.github.io"),
+                _repo("Bob", "bob.github.io", pages=True),
+                _repo("ana", "ana.github.io"),  # Pages disabled and no homepage: no live site
                 _repo("ana", "someone-else.github.io", "https://not-hers.dev"),
                 _repo("Bob", "bob.github.io", fork=True),
             ]})

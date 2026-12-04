@@ -378,18 +378,29 @@ class JobRunner:
                     job = db.get(SearchJob, self.job_id)
                     known = set(db.scalars(select(Site.site_key).where(Site.job_id == self.job_id)).all())
                     new_ids: list[Site] = []
+                    hit_limit = False
                     for result in results or []:
                         candidate, _reason = evaluate_result(result, criteria, excluded)
                         if candidate is None:
                             job.filtered += 1
                             continue
-                        already_stored = not force and db.scalar(
-                            select(Portfolio.id).where(Portfolio.site_key == candidate.site_key)
+                        # Known from earlier jobs: stored as a portfolio, or tried before and
+                        # unreachable / access-restricted. ("Retry failed" on that job retries those.)
+                        already_stored = not force and (
+                            db.scalar(select(Portfolio.id).where(Portfolio.site_key == candidate.site_key))
+                            or db.scalar(
+                                select(Site.id).where(
+                                    Site.site_key == candidate.site_key,
+                                    Site.job_id != self.job_id,
+                                    Site.status.in_((SiteStatus.FAILED, SiteStatus.SKIPPED)),
+                                )
+                            )
                         )
                         if candidate.site_key in known or already_stored:
                             job.duplicates += 1
                             continue
                         if discovered + added >= criteria.max_results:
+                            hit_limit = True
                             break
                         known.add(candidate.site_key)
                         site = Site(
@@ -407,7 +418,11 @@ class JobRunner:
                     exhausted = results is None or (
                         known_end if known_end is not None else len(results) < max(1, provider.page_size // 2)
                     )
-                    if exhausted or page + 1 >= provider.max_pages:
+                    if hit_limit:
+                        # Unread results remain on this page: keep the checkpoint here so a
+                        # continuation of this search picks them up.
+                        pass
+                    elif exhausted or page + 1 >= provider.max_pages:
                         job.query_index, job.query_page = index + 1, 0
                     else:
                         job.query_page = page + 1

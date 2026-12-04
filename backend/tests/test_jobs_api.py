@@ -336,3 +336,55 @@ async def test_import_parses_every_supported_format(api):
     forced = await api.post("/api/import/start", json={"urls": ["janedoe.dev"], "rescrape_existing": True})
     assert (await wait_for(api, forced.json()["id"]))["progress"]["succeeded"] == 1
     assert (await api.get("/api/portfolios")).json()["total"] == 1
+
+
+async def test_continue_search_starts_from_the_previous_checkpoint(api, db):
+    class Paged:
+        label, page_size, max_pages = "Fake Search", 4, 3
+
+        def __init__(self):
+            self.calls = []
+
+        async def search(self, query, page=0, country_code=None):
+            self.calls.append((query, page))
+            return RESULTS.get(page, [])
+
+        async def aclose(self):
+            pass
+
+    provider = Paged()
+    manager.provider_factory = lambda name, key: provider
+    criteria = {**CRITERIA, "max_results": 2}
+
+    first = await wait_for(api, (await api.post("/api/jobs", json={"criteria": criteria})).json()["id"])
+    assert first["progress"]["discovered"] == 2 and first["can_continue"] is True
+    first_query = first["queries"][0]
+    assert provider.calls == [(first_query, 0)]  # page 1 was read completely, then the limit stopped the search
+
+    provider.calls.clear()
+    response = await api.post(f"/api/jobs/{first['id']}/continue")
+    assert response.status_code == 201 and response.json()["name"].endswith("(continued 1)")
+    second = await wait_for(api, response.json()["id"])
+    assert provider.calls[0] == (first_query, 1)  # not page 0 again
+    assert second["progress"]["discovered"] == 2 and second["can_continue"] is True
+    # The limit was hit in the middle of page 2, so the checkpoint stays on it for the next continuation.
+    stored = db.get(SearchJob, second["id"])
+    assert (stored.query_index, stored.query_page) == (0, 1)
+
+    provider.calls.clear()
+    third = await wait_for(api, (await api.post(f"/api/jobs/{second['id']}/continue")).json()["id"])
+    assert provider.calls[0] == (first_query, 1) and third["name"].endswith("(continued 2)")
+    # Only blocked.dev was still unread. Sites stored as portfolios, and down.dev which an earlier
+    # job already failed to reach, are skipped as duplicates rather than queued again.
+    assert third["progress"]["discovered"] == 1 and third["progress"]["duplicates"] >= 2
+
+    # Once every query has been read to the end, continuing is refused with an explanation.
+    exhausted = db.get(SearchJob, third["id"])
+    exhausted.query_index = len(exhausted.queries)
+    db.commit()
+    assert (await api.get(f"/api/jobs/{third['id']}")).json()["can_continue"] is False
+    refused = await api.post(f"/api/jobs/{third['id']}/continue")
+    assert refused.status_code == 409 and "every available result page" in refused.json()["detail"]
+    imported = await wait_for(api, (await api.post("/api/import/start", json={"urls": ["janedoe.dev"], "rescrape_existing": True})).json()["id"])
+    assert imported["can_continue"] is False
+    assert (await api.post(f"/api/jobs/{imported['id']}/continue")).status_code == 409

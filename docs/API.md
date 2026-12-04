@@ -41,7 +41,8 @@ Statuses: `pending`, `running`, `paused`, `stopped`, `completed`, `failed`.
 | POST | `/api/jobs/{id}/resume` | Resume a paused, stopped, failed or interrupted job from its checkpoint |
 | POST | `/api/jobs/{id}/stop` | Stop; unfinished sites return to the queue |
 | POST | `/api/jobs/{id}/retry-failed` | Re-queue failed sites (not ones skipped for access restrictions) |
-| POST | `/api/jobs/{id}/rerun` | New job with the same criteria |
+| POST | `/api/jobs/{id}/continue` | New job with the same criteria that starts at the finished job's checkpoint, to fetch the next batch. `409` when every result page has been read |
+| POST | `/api/jobs/{id}/rerun` | New job with the same criteria, from the first page |
 | DELETE | `/api/jobs/{id}` | Delete the job and its queue. Extracted portfolios are kept |
 | GET | `/api/jobs/{id}/events` | Server-Sent Events stream (see below) |
 
