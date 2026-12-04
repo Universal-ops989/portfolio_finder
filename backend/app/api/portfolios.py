@@ -20,6 +20,7 @@ def filters_from_query(
     countries: list[str] = Query(default_factory=list),
     roles: list[str] = Query(default_factory=list),
     skills: list[str] = Query(default_factory=list),
+    location: str | None = None,
     min_score: int | None = Query(None, ge=0, le=100),
     max_score: int | None = Query(None, ge=0, le=100),
     favorite: bool | None = None,
@@ -32,7 +33,7 @@ def filters_from_query(
     has_resume: bool | None = None,
 ) -> PortfolioFilters:
     return PortfolioFilters(
-        q=q, countries=countries, roles=roles, skills=skills, min_score=min_score, max_score=max_score,
+        q=q, countries=countries, roles=roles, skills=skills, location=location, min_score=min_score, max_score=max_score,
         favorite=favorite, validity=validity, website_status=website_status, job_id=job_id,
         has_email=has_email, has_github=has_github, has_linkedin=has_linkedin, has_resume=has_resume,
     )

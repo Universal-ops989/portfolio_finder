@@ -14,6 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api, errorMessage, fetcher, type Criteria, type Job, type Options, type Settings } from "@/lib/api";
 import { titleCase } from "@/lib/format";
 
@@ -102,10 +103,15 @@ export default function SearchPage() {
   };
   const maxResults = touchedMax ? criteria.max_results : (settings?.max_results ?? criteria.max_results);
   const payload = { ...criteria, max_results: maxResults };
-  const canSearch = criteria.titles.length + criteria.keywords.length + criteria.skills.length > 0;
   const provider = criteria.provider ?? settings?.search_provider ?? "brave";
+  const providerInfo = options?.providers.find((p) => p.value === provider);
+  const providerItems = (options?.providers ?? []).map((p) => ({ value: p.value, label: p.requires_key ? p.label : `${p.label} (free, no key)` }));
+  const isGitHub = provider === "github";
+  const hasLocation = criteria.countries.length > 0 || Boolean(criteria.city) || Boolean(criteria.state);
+  // GitHub can search by location alone; web search needs something to describe the person.
+  const canSearch = criteria.titles.length + criteria.keywords.length + criteria.skills.length > 0 || (isGitHub && hasLocation);
   const providerKey = `${provider}_api_key` as keyof Settings["secrets"];
-  const missingKey = settings ? !settings.secrets[providerKey]?.configured : false;
+  const missingKey = settings && providerInfo?.requires_key !== false ? !settings.secrets[providerKey]?.configured : false;
 
   const runPreview = async () => {
     setBusy("preview");
@@ -163,7 +169,8 @@ export default function SearchPage() {
         <div className="mb-4 flex flex-wrap items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
           <KeyRound className="size-4 shrink-0 text-warning" />
           <span className="flex-1">
-            No API key is configured for the selected search provider ({titleCase(provider)}). Searches cannot run until one is added.
+            No API key is configured for the selected search provider ({titleCase(provider)}). Add one, or switch the provider to GitHub, which is
+            free and needs no key.
           </span>
           <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/settings" />}>
             Open settings
@@ -188,7 +195,7 @@ export default function SearchPage() {
               <Field label="Professional titles" htmlFor="titles" hint="Each title is searched separately.">
                 <TagInput id="titles" value={criteria.titles} onChange={(v) => set("titles", v)} suggestions={options?.roles} placeholder="Software Engineer, Data Scientist…" />
               </Field>
-              <Field label="Technical skills" htmlFor="skills" hint="Used in queries and for match scoring.">
+              <Field label="Technical skills (stack)" htmlFor="skills" hint="Used in queries and for match scoring.">
                 <TagInput id="skills" value={criteria.skills} onChange={(v) => set("skills", v)} suggestions={options?.skills} placeholder="React, Python, Node.js…" />
               </Field>
               <Field label="Keywords" htmlFor="keywords" hint="Extra phrases that must appear, e.g. “open source”.">
@@ -211,7 +218,9 @@ export default function SearchPage() {
           <Card size="sm">
             <CardHeader>
               <CardTitle>Where</CardTitle>
-              <CardDescription>Leave empty to search worldwide.</CardDescription>
+              <CardDescription>
+                {isGitHub ? "The most specific place is used: city, then state or province, then countries." : "Leave empty to search worldwide."}
+              </CardDescription>
             </CardHeader>
             <CardContent className="grid gap-4 md:grid-cols-3">
               <div className="md:col-span-3">
@@ -272,6 +281,29 @@ export default function SearchPage() {
               <CardTitle>Run</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
+              <Field
+                label="Search provider"
+                hint={
+                  isGitHub
+                    ? hasLocation
+                      ? "Finds developers whose GitHub profile is in this location and who use the selected stack, then scrapes their personal site."
+                      : "Finds portfolio repositories on GitHub and scrapes the websites they link to. Add a location to search by where developers are."
+                    : "Searches the web with generated queries."
+                }
+              >
+                <Select items={providerItems} value={provider} onValueChange={(v) => set("provider", String(v))}>
+                  <SelectTrigger className="w-full" aria-label="Search provider">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {providerItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
               <Field label="Maximum results" htmlFor="max-results" hint="Stop discovering after this many websites (1–5,000).">
                 <Input
                   id="max-results"
@@ -307,7 +339,11 @@ export default function SearchPage() {
                   Start search
                 </Button>
               </div>
-              {!canSearch && <p className="text-xs text-muted-foreground">Add a title, keyword or skill to enable the search.</p>}
+              {!canSearch && (
+                <p className="text-xs text-muted-foreground">
+                  {isGitHub ? "Add a location, skill, title or keyword to enable the search." : "Add a title, keyword or skill to enable the search."}
+                </p>
+              )}
             </CardContent>
           </Card>
 

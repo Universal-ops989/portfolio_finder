@@ -55,7 +55,7 @@ class SearchCriteria(BaseModel):
     excluded_keywords: list[str] = Field(default_factory=list, max_length=30)
     excluded_domains: list[str] = Field(default_factory=list, max_length=200)
     min_score: int | None = Field(default=None, ge=0, le=100)
-    provider: Literal["brave", "serper"] | None = None
+    provider: Literal["brave", "serper", "github"] | None = None
 
     @field_validator("titles", "keywords", "skills", "countries", "excluded_keywords", mode="before")
     @classmethod

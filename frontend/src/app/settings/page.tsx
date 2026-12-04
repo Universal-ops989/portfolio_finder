@@ -22,7 +22,10 @@ type Editable = Omit<Settings, "secrets" | "database">;
 const PROVIDERS = [
   { value: "brave", label: "Brave Search API" },
   { value: "serper", label: "Serper (Google results)" },
+  { value: "github", label: "GitHub (free, no key needed)" },
 ];
+
+const NO_SECRETS: Record<SecretKey, string> = { brave_api_key: "", serper_api_key: "", github_api_key: "", anthropic_api_key: "" };
 
 function NumberField({
   id,
@@ -111,7 +114,7 @@ function SecretField({
 export default function SettingsPage() {
   const { data, error, mutate } = useSWR<Settings>("/api/settings", fetcher, { revalidateOnFocus: false });
   const [form, setForm] = useState<Editable | null>(null);
-  const [secrets, setSecrets] = useState<Record<SecretKey, string>>({ brave_api_key: "", serper_api_key: "", anthropic_api_key: "" });
+  const [secrets, setSecrets] = useState<Record<SecretKey, string>>(NO_SECRETS);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
 
@@ -134,7 +137,7 @@ export default function SettingsPage() {
       const typed = Object.fromEntries(Object.entries(secrets).filter(([, value]) => value.trim() !== ""));
       const next = await api<Settings>("/api/settings", { method: "PUT", json: { ...form, ...typed, ...extra } });
       await mutate(next, { revalidate: false });
-      setSecrets({ brave_api_key: "", serper_api_key: "", anthropic_api_key: "" });
+      setSecrets(NO_SECRETS);
       toast.success("Settings saved");
     } catch (err) {
       toast.error(errorMessage(err));
@@ -186,7 +189,7 @@ export default function SettingsPage() {
         <Card size="sm">
           <CardHeader>
             <CardTitle>Search provider</CardTitle>
-            <CardDescription>Official search APIs used to discover portfolio websites.</CardDescription>
+            <CardDescription>Official APIs used to discover portfolio websites. GitHub is free and needs no key.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
@@ -226,7 +229,21 @@ export default function SettingsPage() {
               value={secrets.serper_api_key}
               onChange={(v) => setSecrets((s) => ({ ...s, serper_api_key: v }))}
               onClear={() => save({ serper_api_key: "" })}
-              help={<>Create a key at serper.dev.</>}
+              help={<>Create a key at serper.dev. New accounts include free searches.</>}
+            />
+            <SecretField
+              id="github-key"
+              label="GitHub token (optional)"
+              state={data.secrets.github_api_key}
+              value={secrets.github_api_key}
+              onChange={(v) => setSecrets((s) => ({ ...s, github_api_key: v }))}
+              onClear={() => save({ github_api_key: "" })}
+              help={
+                <>
+                  Not required. A free personal access token with no scopes (github.com → Settings → Developer settings) triples the search speed and also
+                  finds the website listed on each profile.
+                </>
+              }
             />
             <NumberField id="max-results" label="Default maximum results" value={form.max_results} onChange={(v) => set("max_results", v)} min={1} max={5000} hint="Pre-filled on the New Search form." />
           </CardContent>

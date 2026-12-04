@@ -2,7 +2,7 @@
 
 Portfolio Finder discovers personal portfolio websites through search APIs, scrapes their public pages, extracts structured professional information, scores each site against your search, and exports the results.
 
-- **Search**: describe who you are looking for (titles, skills, countries, hosting type). Queries are generated and run automatically through the Brave Search or Serper API.
+- **Search**: describe who you are looking for (titles, stack, country, state, city, hosting type). Queries are generated and run automatically through GitHub's public API (free, no key), the Brave Search API or Serper.
 - **Scrape**: each discovered site is visited politely (robots.txt, rate limits, retries). JavaScript-only sites are rendered with Playwright.
 - **Extract**: name, title, location, skills, experience, education, projects, GitHub, LinkedIn, contact page, business email and resume link, each with the page it came from.
 - **Classify**: a 0–100 relevance score with a visible breakdown separates real portfolios from agencies, templates, tutorials and job listings.
@@ -29,7 +29,7 @@ Portfolio Finder discovers personal portfolio websites through search APIs, scra
 |---|---|
 | Python | 3.11 or newer |
 | Node.js | 20 or newer |
-| A search API key | [Brave Search API](https://api-dashboard.search.brave.com) or [Serper](https://serper.dev). Needed for searches; importing URLs works without one |
+| A search API key (optional) | Not needed with the GitHub provider. [Serper](https://serper.dev) and the [Brave Search API](https://api-dashboard.search.brave.com) need a key |
 
 Works on Windows, macOS and Linux. SQLite is used by default, so no database server is needed for local use.
 
@@ -75,9 +75,24 @@ Open <http://localhost:3000>.
 
 If the backend runs somewhere other than `http://localhost:8000`, create `frontend/.env.local` with `NEXT_PUBLIC_API_URL=http://your-host:port` and add the frontend's address to `CORS_ORIGINS` on the backend.
 
-### 3. Add a search API key
+### 3. Choose a search provider
 
-Open **Settings**, paste a Brave Search or Serper key, save, and press **Test**. Then start a search from **New Search**.
+Open **Settings** and pick a provider, or choose one per search on the **New Search** page.
+
+| Provider | Cost | Finds |
+|---|---|---|
+| GitHub | Free, no key | Developers who have a personal site on GitHub Pages or linked from a repository |
+| Serper | Key required; new accounts include free searches | Any portfolio that Google has indexed |
+| Brave Search API | Key and payment card required | Any portfolio that Brave has indexed |
+
+For Serper or Brave, paste the key on the Settings page, save, and press **Test**.
+
+#### Searching with GitHub
+
+- **With a location** (city, state or country): finds developers whose GitHub profile location matches and who use the selected stack, then scrapes each one's `<username>.github.io` site. The most specific place is used: city, then state or province, then countries.
+- **Without a location**: finds repositories described as portfolios in the selected languages and scrapes the websites they link to.
+- Skills are translated to GitHub languages where possible (React to JavaScript, Django to Python, and so on).
+- GitHub allows 10 anonymous searches a minute, so a page of 50 developers takes about 45 seconds. A free personal access token with no scopes (entered on the Settings page) triples that and also picks up the website listed on each profile.
 
 ## Running with Docker
 
@@ -97,7 +112,7 @@ Environment variables (see [.env.example](.env.example)). The backend reads `.en
 | `DATABASE_URL` | SQLite file in `backend/data/` | For PostgreSQL: `postgresql+psycopg://user:password@host:5432/dbname` |
 | `SECRET_KEY` | generated into `backend/data/secret.key` | Derives the key that encrypts stored API keys. Set it explicitly in production and keep it stable |
 | `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Origins allowed to call the API |
-| `BRAVE_API_KEY`, `SERPER_API_KEY`, `ANTHROPIC_API_KEY` | empty | Optional fallbacks. Keys saved on the Settings page take precedence |
+| `BRAVE_API_KEY`, `SERPER_API_KEY`, `GITHUB_API_KEY`, `ANTHROPIC_API_KEY` | empty | Optional fallbacks. Keys saved on the Settings page take precedence |
 | `USER_AGENT` | `PortfolioFinderBot/1.0 (+repository URL)` | Sent with every request and matched against robots.txt |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Backend URL used by the browser (frontend, build time) |
 
@@ -105,7 +120,7 @@ Everything else is changed at runtime on the **Settings** page and stored in the
 
 | Setting | Default | Notes |
 |---|---|---|
-| Search provider | Brave | Brave Search API or Serper |
+| Search provider | Brave | GitHub (no key), Serper or Brave Search API |
 | Maximum results | 100 | Default for new searches (1–5,000) |
 | Maximum concurrent requests | 5 | Sites scraped in parallel |
 | Request delay | 1 s | Between requests to the same site. A longer `Crawl-delay` in robots.txt is honoured, up to 20 s |
@@ -126,7 +141,7 @@ API keys are encrypted at rest and never returned to the browser; the UI shows o
 | Overview | Totals, results by country and role, score distribution, recent jobs |
 | New Search | Search criteria, preview of the generated queries, start |
 | Live Scraping | Real-time progress, activity log, pause / resume / stop / retry failed |
-| Portfolio Database | Sort, search, filter, select, favourite, de-duplicate, export; click a row for details |
+| Portfolio Database | Sort, search, filter (country, city / state, role, stack, score), select, favourite, de-duplicate, export; click a row for details |
 | Saved Portfolios | Starred portfolios |
 | Search History | Past searches and imports; resume or re-run them |
 | Import Files | Upload CSV, Excel, TXT, JSON, PDF or DOCX files, or paste URLs |
@@ -262,7 +277,7 @@ docker-compose.yml  .env.example
 | "Cannot reach the backend" in the dashboard | Start the backend, or set `NEXT_PUBLIC_API_URL` to its address and restart `npm run dev` |
 | Requests blocked by CORS | Add the dashboard's origin to `CORS_ORIGINS` and restart the backend |
 | Port 8000 or 3000 is already in use | `uvicorn app.main:app --port 8010` and `NEXT_PUBLIC_API_URL=http://localhost:8010`; `npm run dev -- -p 3010` and add `http://localhost:3010` to `CORS_ORIGINS` |
-| "No API key is configured" | Add a Brave or Serper key on the Settings page |
+| "No API key is configured" | Switch the provider to GitHub, or add a Serper or Brave key on the Settings page |
 | "rate limit or quota reached" | The search plan's quota is used up; wait or upgrade, then resume the job |
 | "Playwright browser is not available" in the log | Run `playwright install chromium` in the backend environment, or switch the setting off |
 | Stored API keys stopped working | `SECRET_KEY` (or `backend/data/secret.key`) changed. Enter the keys again |

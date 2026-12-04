@@ -13,7 +13,7 @@ router = APIRouter(prefix="/api/settings", tags=["settings"])
 
 
 class SettingsUpdate(BaseModel):
-    search_provider: Literal["brave", "serper"] | None = None
+    search_provider: Literal["brave", "serper", "github"] | None = None
     max_results: int | None = Field(default=None, ge=1, le=5000)
     max_concurrency: int | None = Field(default=None, ge=1, le=32)
     request_delay: float | None = Field(default=None, ge=0.0, le=60.0)
@@ -28,6 +28,7 @@ class SettingsUpdate(BaseModel):
     # Send a value to store it, an empty string to clear it, or omit to keep it.
     brave_api_key: str | None = None
     serper_api_key: str | None = None
+    github_api_key: str | None = None
     anthropic_api_key: str | None = None
 
     @field_validator("excluded_domains")
@@ -45,8 +46,8 @@ class SettingsUpdate(BaseModel):
 
 
 class SearchTest(BaseModel):
-    provider: Literal["brave", "serper"] | None = None
-    query: str = Field(default='"software engineer" "portfolio"', min_length=1, max_length=300)
+    provider: Literal["brave", "serper", "github"] | None = None
+    query: str | None = Field(default=None, min_length=1, max_length=300)
 
 
 @router.post("/test-search")
@@ -59,7 +60,8 @@ async def test_search(payload: SearchTest, db: Session = Depends(get_db)) -> dic
     except SearchError as exc:
         return {"ok": False, "provider": name, "message": str(exc), "results": []}
     try:
-        results = await provider.search(payload.query)
+        default = "repos: portfolio in:name,description,topics" if name == "github" else '"software engineer" "portfolio"'
+        results = await provider.search(payload.query or default)
     except SearchError as exc:
         return {"ok": False, "provider": name, "message": str(exc), "results": []}
     finally:

@@ -331,6 +331,10 @@ def looks_like_name(value: str) -> str | None:
     if value.isupper() or value.islower():
         value = " ".join(t if t.lower() in NAME_PARTICLES else t.capitalize() for t in value.split())
     tokens = value.split()
+    # "Rahul Kumar INTRODUCTION": a trailing all-caps word is a heading that ran into the name.
+    while len(tokens) > 2 and tokens[-1].isupper() and len(tokens[-1]) > 3:
+        tokens.pop()
+    value = " ".join(tokens)
     if not 2 <= len(tokens) <= 4:
         return None
     for token in tokens:

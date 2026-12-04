@@ -30,6 +30,7 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       BRAVE_API_KEY: ${BRAVE_API_KEY:-}
       SERPER_API_KEY: ${SERPER_API_KEY:-}
+      GITHUB_API_KEY: ${GITHUB_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes:
       # Holds the generated encryption key when SECRET_KEY is not set.

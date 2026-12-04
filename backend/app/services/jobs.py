@@ -403,7 +403,10 @@ class JobRunner:
                         db.add(site)
                         new_ids.append(site)
                         added += 1
-                    exhausted = results is None or len(results) < max(1, provider.page_size // 2)
+                    known_end = getattr(provider, "exhausted", None)
+                    exhausted = results is None or (
+                        known_end if known_end is not None else len(results) < max(1, provider.page_size // 2)
+                    )
                     if exhausted or page + 1 >= provider.max_pages:
                         job.query_index, job.query_page = index + 1, 0
                     else:
