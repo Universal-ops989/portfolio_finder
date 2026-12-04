@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, FileText, Mail, MapPin, RefreshCw, Star, Trash2 } from "lucide-react";
+import { ExternalLink, FileText, Mail, MapPin, Phone, RefreshCw, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
@@ -195,6 +195,16 @@ export function PortfolioDetailSheet({
                     <a href={`mailto:${data.business_email}`} className="inline-flex items-center gap-1 text-primary hover:underline">
                       <Mail className="size-3.5" />
                       {data.business_email}
+                    </a>
+                  ) : (
+                    unknown
+                  )}
+                </Row>
+                <Row label="Business phone" source={data.sources.business_phone}>
+                  {data.business_phone ? (
+                    <a href={`tel:${data.business_phone.replace(/[^+\d]/g, "")}`} className="inline-flex items-center gap-1 text-primary hover:underline">
+                      <Phone className="size-3.5" />
+                      {data.business_phone}
                     </a>
                   ) : (
                     unknown

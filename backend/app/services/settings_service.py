@@ -25,6 +25,7 @@ DEFAULTS: dict[str, Any] = {
     "excluded_domains": [],
     "max_pages_per_site": 6,
     "use_browser": True,  # Playwright fallback for JavaScript-rendered sites
+    "collect_phone": True,  # store a phone number the site owner published for contact
     "ai_enabled": False,
     "ai_model": "claude-opus-5-5",
 }
@@ -46,6 +47,7 @@ class RuntimeSettings:
     excluded_domains: list[str] = field(default_factory=list)
     max_pages_per_site: int = 6
     use_browser: bool = True
+    collect_phone: bool = True
     ai_enabled: bool = False
     ai_model: str = "claude-opus-5-5"
     brave_api_key: str = ""

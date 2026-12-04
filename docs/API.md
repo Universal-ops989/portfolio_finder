@@ -21,7 +21,7 @@ Errors use standard HTTP status codes with a body of `{"detail": "message"}` (or
 | PUT | `/api/settings` | Partial update. For `brave_api_key`, `serper_api_key`, `github_api_key`, `anthropic_api_key`: send a value to store it, `""` to delete it, omit to keep it |
 | POST | `/api/settings/test-search` | Runs one query against the provider to verify the key. Body: `{"provider": "brave" \| "serper" \| "github", "query": "..."}` (both optional) |
 
-Settings fields: `search_provider`, `max_results` (1–5000), `max_concurrency` (1–32), `request_delay` seconds (0–60), `request_timeout` seconds (2–120), `retry_limit` (0–6), `min_score` (0–100), `excluded_domains`, `max_pages_per_site` (1–20), `use_browser`, `ai_enabled`, `ai_model`.
+Settings fields: `search_provider`, `max_results` (1–5000), `max_concurrency` (1–32), `request_delay` seconds (0–60), `request_timeout` seconds (2–120), `retry_limit` (0–6), `min_score` (0–100), `excluded_domains`, `max_pages_per_site` (1–20), `use_browser`, `collect_phone`, `ai_enabled`, `ai_model`.
 
 ## Jobs
 
@@ -67,7 +67,7 @@ Statuses: `pending`, `running`, `paused`, `stopped`, `completed`, `failed`.
 }
 ```
 
-At least one of `titles`, `keywords` or `skills` is required; with `"provider": "github"` a location (`city`, `state` or `countries`) is enough. `provider` is `brave`, `serper`, `github` or `null` for the configured default. `required_fields` may contain `full_name`, `professional_title`, `location`, `skills`, `projects`, `github`, `linkedin`, `business_email`, `resume_url`.
+At least one of `titles`, `keywords` or `skills` is required; with `"provider": "github"` a location (`city`, `state` or `countries`) is enough. `provider` is `brave`, `serper`, `github` or `null` for the configured default. `required_fields` may contain `full_name`, `professional_title`, `location`, `skills`, `projects`, `github`, `linkedin`, `business_email`, `business_phone`, `resume_url`.
 
 ### Progress object
 
@@ -114,13 +114,13 @@ Query parameters for `GET /api/portfolios`:
 | Parameter | Meaning |
 |---|---|
 | `page`, `page_size` | Pagination (page size up to 200) |
-| `sort`, `order` | `match_score`, `full_name`, `professional_title`, `country`, `location`, `years_experience`, `scraped_at`, `portfolio_url`, `website_status`, `business_email`; `asc` or `desc` |
+| `sort`, `order` | `match_score`, `full_name`, `professional_title`, `country`, `location`, `years_experience`, `scraped_at`, `portfolio_url`, `website_status`, `business_email`, `business_phone`; `asc` or `desc` |
 | `q` | Text search over name, title, URL, location, country, email, skills, experience |
 | `location` | Text matched against the stated location or country (city, state, region) |
 | `countries`, `roles`, `skills` | Repeatable. Countries and roles match any; every listed skill must be present. `countries=Unknown` matches records without a country |
 | `min_score`, `max_score` | Score range |
 | `validity` | `valid` (default), `rejected` or `all` |
-| `favorite`, `has_email`, `has_github`, `has_linkedin`, `has_resume` | Booleans |
+| `favorite`, `has_email`, `has_phone`, `has_github`, `has_linkedin`, `has_resume` | Booleans |
 | `website_status` | `active` or `unavailable` |
 | `job_id` | Only records from one job |
 

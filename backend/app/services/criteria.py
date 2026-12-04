@@ -14,6 +14,7 @@ REQUIRABLE_FIELDS = (
     "github",
     "linkedin",
     "business_email",
+    "business_phone",
     "resume_url",
 )
 RequiredField = Literal[
@@ -25,6 +26,7 @@ RequiredField = Literal[
     "github",
     "linkedin",
     "business_email",
+    "business_phone",
     "resume_url",
 ]
 

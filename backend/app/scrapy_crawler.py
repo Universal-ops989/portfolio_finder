@@ -101,7 +101,7 @@ class PortfolioSpider(scrapy.Spider):
         if state.done:
             return
         state.done = True
-        data = extract(state.pages, state.root_url)
+        data = extract(state.pages, state.root_url, collect_phone=self.snapshot.collect_phone)
         classification = classify(data, None, self.snapshot.min_score)
         scrape = SiteScrape(root_url=state.root_url, pages=state.pages, http_status=200)
         self.results.append((state.site_key, SiteResult(scrape=scrape, data=data, classification=classification)))

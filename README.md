@@ -4,7 +4,7 @@ Portfolio Finder discovers personal portfolio websites through search APIs, scra
 
 - **Search**: describe who you are looking for (titles, stack, country, state, city, hosting type). Queries are generated and run automatically through GitHub's public API (free, no key), the Brave Search API or Serper.
 - **Scrape**: each discovered site is visited politely (robots.txt, rate limits, retries). JavaScript-only sites are rendered with Playwright.
-- **Extract**: name, title, location, skills, experience, education, projects, GitHub, LinkedIn, contact page, business email and resume link, each with the page it came from.
+- **Extract**: name, title, location, skills, experience, education, projects, GitHub, LinkedIn, contact page, business email, business phone and resume link, each with the page it came from.
 - **Classify**: a 0–100 relevance score with a visible breakdown separates real portfolios from agencies, templates, tutorials and job listings.
 - **Review and export**: a dashboard with live progress, a filterable results table, and export to Excel, CSV, JSON or text.
 
@@ -130,6 +130,7 @@ Everything else is changed at runtime on the **Settings** page and stored in the
 | Minimum relevance score | 50 | Sites below it are stored but not counted as valid portfolios |
 | Excluded domains | none | Never scraped |
 | Render JavaScript websites | on | Uses Playwright when a site returns an empty shell |
+| Collect published phone numbers | on | Stores a number only when the owner published it for contact |
 | AI-assisted extraction | off | Optional; needs an Anthropic API key |
 
 API keys are encrypted at rest and never returned to the browser; the UI shows only whether a key is configured and its last four characters.
@@ -201,7 +202,9 @@ Penalties apply for template or placeholder content, company voice ("we", "our t
 
 ### Data that is collected
 
-Only information published on the site itself: name, title, location, skills, experience, education, projects, GitHub and LinkedIn links, contact page, an email address the owner published for contact, and a resume link. Fields that are not found stay empty; nothing is inferred. Phone numbers, street addresses and credentials are never collected.
+Only information published on the site itself: name, title, location, skills, experience, education, projects, GitHub and LinkedIn links, contact page, an email address and a phone number the owner published for contact, and a resume link. Fields that are not found stay empty; nothing is inferred. Street addresses and credentials are never collected.
+
+A phone number is stored only when the site presents it as a way to get in touch: a call link (`tel:`) or a number labelled phone, tel, mobile, call or WhatsApp on the home, about or contact page. Other digit sequences are ignored. Turn **Collect published phone numbers** off on the Settings page to skip phone numbers entirely.
 
 The optional AI step can fill gaps, but a value is accepted only if it appears verbatim in the scraped text.
 
@@ -213,7 +216,7 @@ The optional AI step can fill gaps, but a value is accepted only if it appears v
 - Only a handful of pages per site are requested, one at a time, with a delay between them.
 - Requests to private, loopback and link-local addresses are refused, including after redirects.
 
-You are responsible for using the collected data in line with the law that applies to you (for example GDPR or CCPA), with each website's terms, and with your search API provider's terms.
+You are responsible for using the collected data in line with the law that applies to you (for example GDPR or CCPA), with each website's terms, and with your search API provider's terms. Phone numbers and email addresses are personal data; calling or messaging people who did not ask for it is restricted in many countries.
 
 ## Command line
 

@@ -168,6 +168,7 @@ async def test_filters_favorites_bulk_and_export(api):
     sheet = workbook["Portfolios"]
     headers = [c.value for c in sheet[1]]
     assert headers[:3] == ["Full Name", "Professional Title", "Portfolio URL"]
+    assert sheet.cell(row=2, column=headers.index("Business Phone") + 1).value == "+15125550100"
     assert sheet[1][0].font.bold and sheet.freeze_panes == "A2" and sheet.auto_filter.ref
     url_cell = sheet.cell(row=2, column=headers.index("Portfolio URL") + 1)
     assert url_cell.value == "https://janedoe.dev/" and url_cell.hyperlink.target == "https://janedoe.dev/"
@@ -179,7 +180,8 @@ async def test_filters_favorites_bulk_and_export(api):
     selected = await api.post("/api/export", json={"format": "json", "scope": "selected", "ids": [jane["id"]]})
     payload = json.loads(selected.content)
     assert payload["count"] == 1 and payload["portfolios"][0]["full_name"] == "Jane Doe"
-    assert payload["portfolios"][0]["skills"] and "phone" not in json.dumps(payload).lower()
+    assert payload["portfolios"][0]["skills"] and payload["portfolios"][0]["business_phone"] == "+15125550100"
+    assert await count(has_phone=True) == 1 and await count(q="5125550100") == 1
     txt = (await api.post("/api/export", json={"format": "txt", "scope": "filtered", "filters": {"validity": "rejected"}})).text
     assert "Full Name" not in txt and "Unknown" in txt
     assert (await api.post("/api/export", json={"format": "csv", "scope": "selected"})).status_code == 422

@@ -268,6 +268,16 @@ export default function SettingsPage() {
                 <span className="block text-xs text-muted-foreground">Used only when a site returns an empty page without JavaScript. Requires `playwright install chromium`.</span>
               </span>
             </label>
+            <label className="flex items-start gap-3 sm:col-span-2">
+              <Switch checked={form.collect_phone} onCheckedChange={(checked) => set("collect_phone", checked)} className="mt-0.5" />
+              <span>
+                <span className="block text-sm font-medium">Collect published phone numbers</span>
+                <span className="block text-xs text-muted-foreground">
+                  Stores a number only when the site owner published it for contact (a call link or a labelled number). Check the privacy rules that apply to you
+                  before using phone numbers for outreach.
+                </span>
+              </span>
+            </label>
             <div className="flex flex-col gap-1.5 sm:col-span-2">
               <Label htmlFor="excluded">Excluded domains</Label>
               <TagInput id="excluded" value={form.excluded_domains} onChange={(v) => set("excluded_domains", v)} placeholder="example.com" />
