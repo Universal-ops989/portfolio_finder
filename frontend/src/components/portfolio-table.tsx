@@ -210,7 +210,7 @@ export function PortfolioTable({ savedOnly = false }: { savedOnly?: boolean }) {
     (filters.countries?.length ?? 0) +
     (filters.roles?.length ?? 0) +
     (filters.skills?.length ?? 0) +
-    [filters.min_score, filters.max_score, filters.job_id, filters.website_status, filters.has_email, filters.has_github, filters.has_linkedin, filters.has_resume].filter(
+    [filters.location || undefined, filters.min_score, filters.max_score, filters.job_id, filters.website_status, filters.has_email, filters.has_github, filters.has_linkedin, filters.has_resume].filter(
       (v) => v !== undefined,
     ).length +
     (filters.validity !== (savedOnly ? "all" : "valid") ? 1 : 0);
@@ -361,11 +361,15 @@ export function PortfolioTable({ savedOnly = false }: { savedOnly?: boolean }) {
               <TagInput id="f-countries" value={filters.countries ?? []} onChange={(v) => update({ countries: v })} suggestions={facets?.countries.map((c) => c.value)} allowCustom={false} placeholder="Any country" />
             </div>
             <div className="flex flex-col gap-1.5">
+              <Label htmlFor="f-location">City, state or region</Label>
+              <Input id="f-location" value={filters.location ?? ""} onChange={(e) => update({ location: e.target.value || undefined })} placeholder="e.g. Austin, Texas, Ontario" />
+            </div>
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="f-roles">Roles</Label>
               <TagInput id="f-roles" value={filters.roles ?? []} onChange={(v) => update({ roles: v })} suggestions={facets?.roles.map((r) => r.value)} placeholder="Any role" />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="f-skills">Skills (all must match)</Label>
+              <Label htmlFor="f-skills">Stack / skills (all must match)</Label>
               <TagInput id="f-skills" value={filters.skills ?? []} onChange={(v) => update({ skills: v })} suggestions={facets?.skills.map((s) => s.value)} placeholder="Any skills" />
             </div>
             <div className="flex flex-col gap-1.5">

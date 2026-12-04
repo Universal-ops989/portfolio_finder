@@ -29,9 +29,12 @@ class SearchProvider(ABC):
     max_pages: int = 10  # provider pagination limit per query
     min_interval: float = 0.0  # seconds between calls, to stay inside the provider's rate limit
     max_attempts: int = 3
+    requires_key: bool = True
+    # Set by providers that know whether a query has more pages; None = infer from the result count.
+    exhausted: bool | None = None
 
     def __init__(self, api_key: str, *, timeout: float = 20.0, transport: httpx.AsyncBaseTransport | None = None):
-        if not api_key:
+        if not api_key and self.requires_key:
             raise SearchError(f"No API key configured for {self.label or self.name}.", fatal=True)
         self.api_key = api_key
         self._client = httpx.AsyncClient(timeout=timeout, transport=transport)

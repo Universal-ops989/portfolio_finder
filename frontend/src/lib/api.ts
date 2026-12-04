@@ -209,6 +209,7 @@ export interface PortfolioFilters {
   countries?: string[];
   roles?: string[];
   skills?: string[];
+  location?: string;
   min_score?: number;
   max_score?: number;
   favorite?: boolean;
@@ -253,7 +254,7 @@ export interface Options {
   roles: string[];
   portfolio_types: { value: string; label: string }[];
   required_fields: string[];
-  providers: { value: string; label: string }[];
+  providers: { value: string; label: string; requires_key: boolean }[];
 }
 
 export interface SecretState {
@@ -275,7 +276,7 @@ export interface Settings {
   use_browser: boolean;
   ai_enabled: boolean;
   ai_model: string;
-  secrets: Record<"brave_api_key" | "serper_api_key" | "anthropic_api_key", SecretState>;
+  secrets: Record<"brave_api_key" | "serper_api_key" | "github_api_key" | "anthropic_api_key", SecretState>;
   database: { dialect: string; url: string };
 }
 

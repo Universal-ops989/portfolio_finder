@@ -29,6 +29,7 @@ class AppConfig(BaseSettings):
     # Optional credential fallbacks; values saved through the Settings API win.
     brave_api_key: str = ""
     serper_api_key: str = ""
+    github_api_key: str = ""  # optional token; GitHub search works without one
     anthropic_api_key: str = ""
 
     # Identifies the crawler to site owners and is matched against robots.txt.

@@ -29,7 +29,7 @@ DEFAULTS: dict[str, Any] = {
     "ai_model": "claude-opus-5-5",
 }
 
-SECRET_KEYS = ("brave_api_key", "serper_api_key", "anthropic_api_key")
+SECRET_KEYS = ("brave_api_key", "serper_api_key", "github_api_key", "anthropic_api_key")
 
 
 @dataclass
@@ -50,6 +50,7 @@ class RuntimeSettings:
     ai_model: str = "claude-opus-5-5"
     brave_api_key: str = ""
     serper_api_key: str = ""
+    github_api_key: str = ""
     anthropic_api_key: str = ""
 
     def provider_key(self, provider: str | None = None) -> str:

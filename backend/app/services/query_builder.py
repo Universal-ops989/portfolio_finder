@@ -36,8 +36,78 @@ def _locations(criteria: SearchCriteria) -> list[str]:
     return [local] if local else [""]
 
 
-def build_queries(criteria: SearchCriteria) -> list[str]:
+# Skill -> GitHub "language:" value. Frameworks map to the language their projects are written in.
+GITHUB_LANGUAGES: dict[str, str] = {
+    "python": "Python", "javascript": "JavaScript", "typescript": "TypeScript", "java": "Java", "go": "Go",
+    "golang": "Go", "rust": "Rust", "c#": "C#", "c++": "C++", "c": "C", "php": "PHP", "ruby": "Ruby",
+    "swift": "Swift", "kotlin": "Kotlin", "dart": "Dart", "scala": "Scala", "html": "HTML", "css": "CSS",
+    "r": "R", "elixir": "Elixir", "haskell": "Haskell", "lua": "Lua", "perl": "Perl", "solidity": "Solidity",
+    "vue.js": "Vue", "vue": "Vue", "svelte": "Svelte", "bash": "Shell", "matlab": "MATLAB",
+    "objective-c": "Objective-C",
+    "react": "JavaScript", "node.js": "JavaScript", "express": "JavaScript", "react native": "JavaScript",
+    "next.js": "TypeScript", "angular": "TypeScript", "nestjs": "TypeScript", "django": "Python",
+    "flask": "Python", "fastapi": "Python", "pandas": "Python", "pytorch": "Python", "tensorflow": "Python",
+    "machine learning": "Python", "ruby on rails": "Ruby", "laravel": "PHP", "spring boot": "Java",
+    ".net": "C#", "flutter": "Dart", "android": "Kotlin", "ios": "Swift",
+}
+# How people commonly write a country in their GitHub profile location.
+_GITHUB_COUNTRY_ALIASES: dict[str, tuple[str, ...]] = {
+    "United States": ("United States", "USA"),
+    "United Kingdom": ("United Kingdom", "UK", "England"),
+    "United Arab Emirates": ("United Arab Emirates", "UAE", "Dubai"),
+    "Netherlands": ("Netherlands", "Amsterdam"),
+    "South Korea": ("South Korea", "Korea", "Seoul"),
+}
+
+
+def _github_queries(criteria: SearchCriteria) -> list[str]:
+    """Queries for the GitHub provider.
+
+    With a location, developers are searched by where their profile says they
+    are (`users:`). Without one, portfolio repositories are searched (`repos:`).
+    The stack narrows both through GitHub's `language:` qualifier.
+    """
+    languages: list[str] = []
+    other_skills: list[str] = []
+    for skill in criteria.skills:
+        language = GITHUB_LANGUAGES.get(skill.lower())
+        if language and language not in languages:
+            languages.append(language)
+        if skill.lower() not in GITHUB_LANGUAGES or GITHUB_LANGUAGES[skill.lower()].lower() != skill.lower():
+            other_skills.append(skill)
+    language_filters: list[str] = [f' language:"{name}"' for name in languages[:5]] or [""]
+
+    if criteria.city:
+        places = [criteria.city]
+    elif criteria.state:
+        places = [criteria.state]
+    else:
+        places = [alias for country in criteria.countries for alias in _GITHUB_COUNTRY_ALIASES.get(country, (country,))]
+
+    queries: list[str] = []
+    if places:
+        # Round-robin over places first so every location is covered early.
+        for language in language_filters:
+            for place in places:
+                queries.append(f"users: type:user location:{_quote(place)}{language} repos:>2")
+    else:
+        exclusions = "".join(f" NOT {_quote(k)}" for k in criteria.excluded_keywords[:2])
+        scope = " in:name,description,topics"
+        topics = ["portfolio"] + [f"portfolio {_quote(k)}" for k in (criteria.keywords[:3] + other_skills[:3])]
+        if criteria.role_terms or criteria.skills or criteria.keywords:
+            for topic in topics:
+                for language in language_filters:
+                    queries.append(f"repos: {topic}{scope}{language}{exclusions}")
+            for language in language_filters:
+                queries.append(f'repos: "personal website"{scope}{language}{exclusions}')
+    seen: set[str] = set()
+    return [q for q in queries if not (q in seen or seen.add(q))][:MAX_QUERIES]
+
+
+def build_queries(criteria: SearchCriteria, provider: str | None = None) -> list[str]:
     """Generate queries, interleaved so early queries already cover every role and country."""
+    if provider == "github":
+        return _github_queries(criteria)
     roles = criteria.role_terms
     if not roles:
         roles = [f"{s} developer" for s in criteria.skills[:3]]

@@ -75,7 +75,9 @@ def options() -> dict:
         "roles": ROLE_SUGGESTIONS,
         "portfolio_types": PORTFOLIO_TYPES,
         "required_fields": list(REQUIRABLE_FIELDS),
-        "providers": [{"value": name, "label": cls.label} for name, cls in PROVIDERS.items()],
+        "providers": [
+            {"value": name, "label": cls.label, "requires_key": cls.requires_key} for name, cls in PROVIDERS.items()
+        ],
     }
 
 
@@ -84,12 +86,12 @@ def preview(criteria: SearchCriteria, db: Session = Depends(get_db)) -> dict:
     """Show the queries a search would run, without running it."""
     settings = settings_service.load(db)
     provider = criteria.provider or settings.search_provider
-    queries = build_queries(criteria)
+    queries = build_queries(criteria, provider)
     page_size = PROVIDERS[provider].page_size
     return {
         "queries": queries,
         "provider": provider,
-        "provider_configured": bool(settings.provider_key(provider)),
+        "provider_configured": bool(settings.provider_key(provider)) or not PROVIDERS[provider].requires_key,
         "max_api_requests": min(len(queries) * PROVIDERS[provider].max_pages, -(-criteria.max_results * 3 // page_size)),
     }
 
@@ -98,11 +100,11 @@ def preview(criteria: SearchCriteria, db: Session = Depends(get_db)) -> dict:
 async def create_job(payload: JobCreate, db: Session = Depends(get_db)) -> dict:
     settings = settings_service.load(db)
     criteria = payload.criteria
-    queries = build_queries(criteria)
-    if not queries:
-        raise HTTPException(422, "Add at least one professional title, keyword or skill to search for.")
     provider = criteria.provider or settings.search_provider
-    if not settings.provider_key(provider):
+    queries = build_queries(criteria, provider)
+    if not queries:
+        raise HTTPException(422, "Add at least one professional title, keyword, skill or location to search for.")
+    if PROVIDERS[provider].requires_key and not settings.provider_key(provider):
         raise HTTPException(
             400, f"No API key is configured for {PROVIDERS[provider].label}. Add one on the Settings page."
         )

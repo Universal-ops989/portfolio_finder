@@ -24,6 +24,8 @@ class PortfolioFilters(BaseModel):
     q: str | None = Field(default=None, max_length=200)
     countries: list[str] = Field(default_factory=list)
     roles: list[str] = Field(default_factory=list)
+    # Free text matched against the stated location (city, state / province, region).
+    location: str | None = Field(default=None, max_length=120)
     skills: list[str] = Field(default_factory=list)
     min_score: int | None = Field(default=None, ge=0, le=100)
     max_score: int | None = Field(default=None, ge=0, le=100)
@@ -74,6 +76,14 @@ def apply_filters(query: Select, f: PortfolioFilters) -> Select:
                     )
                     for role in f.roles
                 )
+            )
+        )
+    if f.location and f.location.strip():
+        pattern = _like(f.location.strip())
+        query = query.where(
+            or_(
+                func.lower(Portfolio.location).like(pattern, escape="\\"),
+                func.lower(Portfolio.country).like(pattern, escape="\\"),
             )
         )
     for skill in f.skills:  # every selected skill must be present
