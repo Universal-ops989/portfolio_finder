@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, Database, History, MoreHorizontal, Play, RotateCw, Search, Trash2, Upload } from "lucide-react";
+import { Activity, Database, FastForward, History, MoreHorizontal, Play, RotateCw, Search, Trash2, Upload } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -34,6 +34,15 @@ export default function HistoryPage() {
     try {
       const created = await api<Job>(`/api/jobs/${job.id}/rerun`, { method: "POST" });
       toast.success("Search started again");
+      router.push(`/live?job=${created.id}`);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  };
+  const continueSearch = async (job: Job) => {
+    try {
+      const created = await api<Job>(`/api/jobs/${job.id}/continue`, { method: "POST" });
+      toast.success("Search continued", { description: "Picking up where the previous search stopped." });
       router.push(`/live?job=${created.id}`);
     } catch (err) {
       toast.error(errorMessage(err));
@@ -135,10 +144,16 @@ export default function HistoryPage() {
                               {job.status === "pending" ? "Start" : "Resume"}
                             </DropdownMenuItem>
                           )}
+                          {job.can_continue && (
+                            <DropdownMenuItem onClick={() => continueSearch(job)}>
+                              <FastForward />
+                              Continue search
+                            </DropdownMenuItem>
+                          )}
                           {job.source === "search" && (
                             <DropdownMenuItem onClick={() => rerun(job)}>
                               <RotateCw />
-                              Run again
+                              Run again from the start
                             </DropdownMenuItem>
                           )}
                           <DropdownMenuSeparator />

@@ -187,7 +187,8 @@ class GitHubSearchProvider(SearchProvider):
             for repo in found.get("items") or []:
                 owner = ((repo.get("owner") or {}).get("login") or "").lower()
                 if owner and (repo.get("name") or "").lower() == f"{owner}.github.io" and not repo.get("fork"):
-                    site = self._site_of(repo)
+                    # A <login>.github.io repository without Pages enabled and without a homepage has no live site.
+                    site = self._site_of(repo) if repo.get("has_pages") or repo.get("homepage") else None
                     if site:
                         results.append(
                             SearchResult(url=site, title=(repo.get("description") or owner)[:300], snippet=repo.get("html_url") or "")

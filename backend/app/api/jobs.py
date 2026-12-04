@@ -55,8 +55,18 @@ def serialize_job(db: Session, job: SearchJob) -> dict:
         "created_at": job.created_at,
         "started_at": job.started_at,
         "finished_at": job.finished_at,
+        "can_continue": can_continue(job),
         "progress": job_progress(db, job, live_elapsed=manager.live_elapsed(job), current=manager.current(job.id)),
     }
+
+
+def can_continue(job: SearchJob) -> bool:
+    """A finished search that stopped at its result limit with result pages still unread."""
+    return (
+        job.source == "search"
+        and job.status == JobStatus.COMPLETED
+        and job.query_index < len(job.queries or [])
+    )
 
 
 def get_job_or_404(db: Session, job_id: int) -> SearchJob:
@@ -225,6 +235,50 @@ async def rerun_job(job_id: int, db: Session = Depends(get_db)) -> dict:
     if original.source != "search":
         raise HTTPException(409, "Only search jobs can be re-run. Import the URLs again instead.")
     return await create_job(JobCreate(criteria=SearchCriteria(**original.criteria), name=original.name), db)
+
+
+@router.post("/jobs/{job_id}/continue", status_code=201)
+async def continue_job(job_id: int, db: Session = Depends(get_db)) -> dict:
+    """Start a new job that carries on from where a finished search stopped.
+
+    The new job uses the same criteria and queries and begins at the previous
+    job's checkpoint (query and result page) instead of the first page, so it
+    discovers the next batch of websites up to the same maximum.
+    """
+    previous = get_job_or_404(db, job_id)
+    if previous.source != "search":
+        raise HTTPException(409, "Only search jobs can be continued.")
+    if previous.status != JobStatus.COMPLETED:
+        raise HTTPException(409, "This job has not finished. Use resume to carry on with it.")
+    if not can_continue(previous):
+        raise HTTPException(
+            409,
+            "This search has already read every available result page. "
+            "Change the stack, city or keywords to find more portfolios.",
+        )
+    settings = settings_service.load(db)
+    provider = previous.provider or settings.search_provider
+    if PROVIDERS[provider].requires_key and not settings.provider_key(provider):
+        raise HTTPException(
+            400, f"No API key is configured for {PROVIDERS[provider].label}. Add one on the Settings page."
+        )
+    base_name = previous.name.split(" (continued")[0]
+    part = db.scalar(select(func.count()).select_from(SearchJob).where(SearchJob.name.like(f"{base_name} (continued%"))) or 0
+    job = SearchJob(
+        name=f"{base_name} (continued {part + 1})"[:255],
+        source="search",
+        provider=provider,
+        criteria=previous.criteria,
+        queries=list(previous.queries or []),
+        query_index=previous.query_index,
+        query_page=previous.query_page,
+    )
+    db.add(job)
+    db.commit()
+    manager.start(job.id)
+    await asyncio.sleep(0)
+    db.refresh(job)
+    return serialize_job(db, job)
 
 
 @router.delete("/jobs/{job_id}", status_code=204)

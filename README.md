@@ -151,7 +151,9 @@ API keys are encrypted at rest and never returned to the browser; the UI shows o
 
 Jobs survive restarts: if the backend stops while a job is running, the job is marked *paused* at startup and continues from its checkpoint when you press **Resume**.
 
-Websites already in the database are counted as duplicates and are not scraped again by later searches. To refresh one, open it and press **Re-scrape**, or import its URL with *Re-scrape websites already in the database* ticked.
+A search stops when it reaches its maximum number of websites. If result pages are still unread, **Continue search** (on the Live Scraping page and in Search History) starts a new job from where it stopped, so the next batch is fetched without re-reading earlier pages. Once every page has been read, widen the search instead: add stacks or search city by city.
+
+Websites already in the database, and websites an earlier job could not reach or was not allowed to read, are counted as duplicates and are not queued again by later searches. Use **Retry failed** on the original job to try unreachable sites again. To refresh one, open it and press **Re-scrape**, or import its URL with *Re-scrape websites already in the database* ticked.
 
 ## How it works
 
