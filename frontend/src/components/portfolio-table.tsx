@@ -12,6 +12,7 @@ import {
   Download,
   ExternalLink,
   ListFilter,
+  Pencil,
   Search,
   Star,
   Trash2,
@@ -191,10 +192,13 @@ export function PortfolioTable({ savedOnly = false }: { savedOnly?: boolean }) {
       return next;
     });
   };
-  const openDetail = (id: number | null) => {
+  const editing = openId !== null && params.get("edit") === "1";
+  const openDetail = (id: number | null, edit = false) => {
     const next = new URLSearchParams(params.toString());
     if (id === null) next.delete("id");
     else next.set("id", String(id));
+    if (edit && id !== null) next.set("edit", "1");
+    else next.delete("edit");
     router.replace(`${pathname}${next.size ? `?${next}` : ""}`, { scroll: false });
   };
   const refresh = () => {
@@ -473,6 +477,7 @@ export function PortfolioTable({ savedOnly = false }: { savedOnly?: boolean }) {
                   />
                 </TableHead>
                 <TableHead className="w-8 px-0" aria-label="Saved" />
+                <TableHead className="w-8 px-0" aria-label="Edit" />
                 <SortHeader label="Name" column="full_name" sort={sort} order={order} onSort={onSort} />
                 {COLUMNS.filter((c) => show(c.key)).map((column) => (
                   <SortHeader key={column.key} label={column.label} column={column.sort} sort={sort} order={order} onSort={onSort} className={column.key === "score" ? "w-16" : undefined} />
@@ -499,6 +504,11 @@ export function PortfolioTable({ savedOnly = false }: { savedOnly?: boolean }) {
                   <TableCell className="px-0" onClick={(e) => e.stopPropagation()}>
                     <button type="button" onClick={() => toggleFavorite(p)} aria-label={p.favorite ? "Remove from saved" : "Save portfolio"} aria-pressed={p.favorite} className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground">
                       <Star className={cn("size-3.5", p.favorite && "fill-current text-primary")} />
+                    </button>
+                  </TableCell>
+                  <TableCell className="px-0" onClick={(e) => e.stopPropagation()}>
+                    <button type="button" onClick={() => openDetail(p.id, true)} aria-label={`Edit ${p.full_name ?? hostOf(p.portfolio_url)}`} title="Edit this record" className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground">
+                      <Pencil className="size-3.5" />
                     </button>
                   </TableCell>
                   <TableCell className="max-w-56">
@@ -627,7 +637,7 @@ export function PortfolioTable({ savedOnly = false }: { savedOnly?: boolean }) {
         )}
       </Card>
 
-      <PortfolioDetailSheet id={openId} onClose={() => openDetail(null)} onChanged={refresh} />
+      <PortfolioDetailSheet id={openId} editing={editing} onEditingChange={(edit) => openDetail(openId, edit)} onClose={() => openDetail(null)} onChanged={refresh} />
     </>
   );
 }

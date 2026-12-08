@@ -1,11 +1,12 @@
 "use client";
 
-import { ExternalLink, FileText, Mail, MapPin, Phone, RefreshCw, Star, Trash2 } from "lucide-react";
+import { ExternalLink, FileText, Mail, MapPin, Pencil, Phone, RefreshCw, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
 
 import { ErrorState, ScoreBadge, scoreLabel } from "@/components/common";
+import { PortfolioEditForm } from "@/components/portfolio-edit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -15,7 +16,7 @@ import { api, errorMessage, fetcher, type PortfolioDetail } from "@/lib/api";
 import { formatDate, hostOf, titleCase } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-function Row({ label, source, children }: { label: string; source?: string; children: React.ReactNode }) {
+function Row({ label, source, edited, children }: { label: string; source?: string; edited?: boolean; children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[120px_minmax(0,1fr)] gap-3 py-1.5 text-sm">
       <dt className="text-muted-foreground">{label}</dt>
@@ -25,6 +26,11 @@ function Row({ label, source, children }: { label: string; source?: string; chil
           <a href={source} target="_blank" rel="noopener noreferrer" className="ml-2 text-xs text-muted-foreground underline-offset-2 hover:underline" title={`Found on ${source}`}>
             source
           </a>
+        )}
+        {edited && (
+          <span className="ml-2 text-xs text-muted-foreground" title="Entered by hand; kept when the site is re-scraped">
+            edited
+          </span>
         )}
       </dd>
     </div>
@@ -43,10 +49,14 @@ function ExternalAnchor({ href, children }: { href: string; children?: React.Rea
 
 export function PortfolioDetailSheet({
   id,
+  editing,
+  onEditingChange,
   onClose,
   onChanged,
 }: {
   id: number | null;
+  editing: boolean;
+  onEditingChange: (editing: boolean) => void;
   onClose: () => void;
   onChanged: () => void;
 }) {
@@ -90,6 +100,7 @@ export function PortfolioDetailSheet({
   const components = Object.entries(data?.score_breakdown.components ?? {});
   const penalties = data?.score_breakdown.penalties ?? [];
   const missing = data?.score_breakdown.missing_required ?? [];
+  const edited = new Set(data?.edited_fields ?? []);
 
   return (
     <Sheet
@@ -132,6 +143,10 @@ export function PortfolioDetailSheet({
                   <Star className={cn("size-3.5", data.favorite && "fill-current text-primary")} />
                   {data.favorite ? "Saved" : "Save"}
                 </Button>
+                <Button size="sm" variant={editing ? "secondary" : "outline"} onClick={() => onEditingChange(!editing)} aria-pressed={editing}>
+                  <Pencil className="size-3.5" />
+                  Edit
+                </Button>
                 <Button size="sm" variant="outline" onClick={rescrape} disabled={busy}>
                   <RefreshCw className={cn("size-3.5", busy && "animate-spin")} />
                   Re-scrape
@@ -152,7 +167,14 @@ export function PortfolioDetailSheet({
         </SheetHeader>
 
         {data && (
-          <Tabs value={tab} onValueChange={(value) => setTab(String(value))} className="flex min-h-0 flex-1 flex-col gap-0">
+          <Tabs
+            value={editing ? "profile" : tab}
+            onValueChange={(value) => {
+              setTab(String(value));
+              if (editing) onEditingChange(false);
+            }}
+            className="flex min-h-0 flex-1 flex-col gap-0"
+          >
             <TabsList className="mx-4 mt-3 self-start">
               <TabsTrigger value="profile">Profile</TabsTrigger>
               <TabsTrigger value="projects">Projects ({data.projects.length})</TabsTrigger>
@@ -160,7 +182,20 @@ export function PortfolioDetailSheet({
               <TabsTrigger value="preview">Preview</TabsTrigger>
             </TabsList>
 
-            <TabsContent value="profile" className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-2">
+            <TabsContent value="profile" className={cn("min-h-0 flex-1 overflow-y-auto px-4 pt-2", editing ? "pb-0" : "pb-6")}>
+              {editing ? (
+                <PortfolioEditForm
+                  key={data.id}
+                  data={data}
+                  onCancel={() => onEditingChange(false)}
+                  onSaved={(updated) => {
+                    void mutate(updated, { revalidate: false });
+                    onChanged();
+                    onEditingChange(false);
+                  }}
+                />
+              ) : (
+                <>
               {!data.is_portfolio && (
                 <p className="mb-2 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
                   This site was not accepted as a valid portfolio
@@ -171,15 +206,15 @@ export function PortfolioDetailSheet({
                 <Row label="Portfolio URL" source={data.source_url ?? undefined}>
                   <ExternalAnchor href={data.portfolio_url}>{data.portfolio_url}</ExternalAnchor>
                 </Row>
-                <Row label="Full name" source={data.sources.full_name}>{data.full_name ?? unknown}</Row>
-                <Row label="Title" source={data.sources.professional_title}>{data.professional_title ?? unknown}</Row>
-                <Row label="Country" source={data.sources.country}>{data.country ?? unknown}</Row>
-                <Row label="Location" source={data.sources.location}>{data.location ?? unknown}</Row>
-                <Row label="Experience" source={data.sources.experience}>
+                <Row label="Full name" source={data.sources.full_name} edited={edited.has("full_name")}>{data.full_name ?? unknown}</Row>
+                <Row label="Title" source={data.sources.professional_title} edited={edited.has("professional_title")}>{data.professional_title ?? unknown}</Row>
+                <Row label="Country" source={data.sources.country} edited={edited.has("country")}>{data.country ?? unknown}</Row>
+                <Row label="Location" source={data.sources.location} edited={edited.has("location")}>{data.location ?? unknown}</Row>
+                <Row label="Experience" source={data.sources.experience} edited={edited.has("experience") || edited.has("years_experience")}>
                   {data.years_experience !== null && <span className="font-medium">{data.years_experience}+ years. </span>}
                   {data.experience ?? (data.years_experience === null ? unknown : null)}
                 </Row>
-                <Row label="Education" source={data.sources.education}>
+                <Row label="Education" source={data.sources.education} edited={edited.has("education")}>
                   {data.education.length ? (
                     <ul className="list-inside list-disc">
                       {data.education.map((line) => (
@@ -190,7 +225,7 @@ export function PortfolioDetailSheet({
                     unknown
                   )}
                 </Row>
-                <Row label="Business email" source={data.sources.business_email}>
+                <Row label="Business email" source={data.sources.business_email} edited={edited.has("business_email")}>
                   {data.business_email ? (
                     <a href={`mailto:${data.business_email}`} className="inline-flex items-center gap-1 text-primary hover:underline">
                       <Mail className="size-3.5" />
@@ -200,7 +235,7 @@ export function PortfolioDetailSheet({
                     unknown
                   )}
                 </Row>
-                <Row label="Business phone" source={data.sources.business_phone}>
+                <Row label="Business phone" source={data.sources.business_phone} edited={edited.has("business_phone")}>
                   {data.business_phone ? (
                     <a href={`tel:${data.business_phone.replace(/[^+\d]/g, "")}`} className="inline-flex items-center gap-1 text-primary hover:underline">
                       <Phone className="size-3.5" />
@@ -210,14 +245,14 @@ export function PortfolioDetailSheet({
                     unknown
                   )}
                 </Row>
-                <Row label="GitHub" source={data.sources.github}>
+                <Row label="GitHub" source={data.sources.github} edited={edited.has("github")}>
                   {data.github ? (
                     <ExternalAnchor href={data.github}>{data.github.replace("https://", "")}</ExternalAnchor>
                   ) : (
                     unknown
                   )}
                 </Row>
-                <Row label="LinkedIn" source={data.sources.linkedin}>
+                <Row label="LinkedIn" source={data.sources.linkedin} edited={edited.has("linkedin")}>
                   {data.linkedin ? (
                     <ExternalAnchor href={data.linkedin}>{data.linkedin.replace("https://www.", "")}</ExternalAnchor>
                   ) : (
@@ -225,7 +260,7 @@ export function PortfolioDetailSheet({
                   )}
                 </Row>
                 <Row label="Contact page" source={undefined}>{data.contact_page ? <ExternalAnchor href={data.contact_page} /> : unknown}</Row>
-                <Row label="Resume" source={data.sources.resume_url}>
+                <Row label="Resume" source={data.sources.resume_url} edited={edited.has("resume_url")}>
                   {data.resume_url ? (
                     <span className="inline-flex items-center gap-1">
                       <FileText className="size-3.5" />
@@ -235,7 +270,7 @@ export function PortfolioDetailSheet({
                     unknown
                   )}
                 </Row>
-                <Row label="Skills" source={data.sources.skills}>
+                <Row label="Skills" source={data.sources.skills} edited={edited.has("skills")}>
                   {data.skills.length ? (
                     <span className="flex flex-wrap gap-1">
                       {data.skills.map((skill) => (
@@ -265,6 +300,8 @@ export function PortfolioDetailSheet({
                   </ul>
                 </Row>
               </dl>
+                </>
+              )}
             </TabsContent>
 
             <TabsContent value="projects" className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-3">

@@ -129,16 +129,20 @@ def save_result(db: Session, job: SearchJob, site: Site, result: SiteResult) -> 
         db.add(portfolio)
     portfolio.job_id = job.id
     portfolio.portfolio_url = site.url
+    edited = set(portfolio.edited_fields or [])  # corrected by hand: keep the user's value
     for name in (
         "full_name", "professional_title", "matched_role", "country", "location", "experience",
         "years_experience", "github", "linkedin", "contact_page", "business_email", "business_phone", "resume_url", "source_url",
     ):
-        setattr(portfolio, name, getattr(data, name))
-    portfolio.skills = list(data.skills)
-    portfolio.skills_text = "," + ",".join(s.lower() for s in data.skills) + "," if data.skills else ""
-    portfolio.education = list(data.education)
+        if name not in edited:
+            setattr(portfolio, name, getattr(data, name))
+    if "skills" not in edited:
+        portfolio.skills = list(data.skills)
+        portfolio.skills_text = "," + ",".join(s.lower() for s in data.skills) + "," if data.skills else ""
+    if "education" not in edited:
+        portfolio.education = list(data.education)
     portfolio.projects = list(data.projects)
-    portfolio.sources = dict(data.sources)
+    portfolio.sources = {field: url for field, url in data.sources.items() if field not in edited}
     portfolio.pages_scraped = list(data.pages_scraped)
     portfolio.website_status = "active"
     portfolio.match_score = classification.score

@@ -388,3 +388,41 @@ async def test_continue_search_starts_from_the_previous_checkpoint(api, db):
     imported = await wait_for(api, (await api.post("/api/import/start", json={"urls": ["janedoe.dev"], "rescrape_existing": True})).json()["id"])
     assert imported["can_continue"] is False
     assert (await api.post(f"/api/jobs/{imported['id']}/continue")).status_code == 409
+
+
+async def test_manual_edits_validate_and_survive_a_rescrape(api):
+    await wait_for(api, (await api.post("/api/import/start", json={"urls": ["janedoe.dev"]})).json()["id"])
+    jane = (await api.get("/api/portfolios")).json()["items"][0]
+    url = f"/api/portfolios/{jane['id']}"
+    before = (await api.get(url)).json()
+    assert before["edited_fields"] == [] and before["sources"]["business_email"]
+
+    edited = await api.patch(url, json={
+        "location": "  Portland,   Oregon ", "business_phone": "(503) 555-0142", "business_email": "",
+        "linkedin": "linkedin.com/in/jane-doe", "skills": ["Rust", "rust", " Go "], "years_experience": 12,
+        "full_name": before["full_name"],  # unchanged values are not recorded as edits
+    })
+    assert edited.status_code == 200
+    after = edited.json()
+    assert after["location"] == "Portland, Oregon" and after["business_phone"] == "(503) 555-0142"
+    assert after["business_email"] is None and after["linkedin"] == "https://linkedin.com/in/jane-doe"
+    assert after["skills"] == ["Rust", "Go"] and after["years_experience"] == 12
+    assert set(after["edited_fields"]) == {"location", "business_phone", "business_email", "linkedin", "skills", "years_experience"}
+    assert "business_email" not in after["sources"] and after["match_score"] == before["match_score"]
+    listing = (await api.get("/api/portfolios", params={"skills": ["rust"], "location": "oregon"})).json()
+    assert listing["total"] == 1
+
+    # A favourite toggle on its own changes nothing else.
+    starred = (await api.patch(url, json={"favorite": True})).json()
+    assert starred["favorite"] is True and starred["location"] == "Portland, Oregon"
+
+    for bad in ({"business_email": "not-an-email"}, {"business_phone": "12"}, {"github": "not a url"}, {"years_experience": 400}):
+        assert (await api.patch(url, json=bad)).status_code == 422
+
+    # Re-scraping refreshes everything except the fields that were corrected by hand.
+    job = await wait_for(api, (await api.post(f"{url}/rescrape")).json()["job_id"])
+    assert job["progress"]["succeeded"] == 1
+    fresh = (await api.get(url)).json()
+    assert fresh["location"] == "Portland, Oregon" and fresh["business_email"] is None and fresh["skills"] == ["Rust", "Go"]
+    assert fresh["full_name"] == before["full_name"] and fresh["sources"]["full_name"]
+    assert "location" not in fresh["sources"]

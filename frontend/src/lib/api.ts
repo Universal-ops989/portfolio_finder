@@ -15,7 +15,14 @@ function describe(detail: unknown, status: number): string {
   if (typeof detail === "string") return detail;
   if (Array.isArray(detail)) {
     return detail
-      .map((d) => `${Array.isArray(d.loc) ? d.loc.slice(1).join(".") + ": " : ""}${d.msg ?? "invalid value"}`)
+      .map((d) => {
+        const message = String(d.msg ?? "invalid value");
+        const field = Array.isArray(d.loc) ? d.loc.slice(1).join(" ").replaceAll("_", " ") : "";
+        if (!field) return message;
+        const label = field.charAt(0).toUpperCase() + field.slice(1);
+        // Our own validators phrase the message to follow the field name.
+        return message.startsWith("Value error, ") ? `${label} ${message.slice(13)}` : `${label}: ${message}`;
+      })
       .join("; ");
   }
   return `Request failed (HTTP ${status})`;
@@ -193,6 +200,8 @@ export interface PortfolioDetail extends Portfolio {
     missing_required?: string[];
   };
   sources: Record<string, string>;
+  /** Fields corrected by hand; a re-scrape keeps them. */
+  edited_fields: string[];
   pages_scraped: { url: string; kind: string }[];
   rendered_with: string | null;
   extraction_method: string;
