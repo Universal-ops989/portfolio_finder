@@ -142,7 +142,7 @@ API keys are encrypted at rest and never returned to the browser; the UI shows o
 | Overview | Totals, results by country and role, score distribution, recent jobs |
 | New Search | Search criteria, preview of the generated queries, start |
 | Live Scraping | Real-time progress, activity log, pause / resume / stop / retry failed |
-| Portfolio Database | Sort, search, filter (country, city / state, role, stack, score), select, favourite, de-duplicate, export; click a row for details |
+| Portfolio Database | Sort, search, filter (country, city / state, role, stack, score), select, favourite, de-duplicate, export; click a row for details, or the pencil to fill in or correct a record by hand |
 | Saved Portfolios | Starred portfolios |
 | Search History | Past searches and imports; resume or re-run them |
 | Import Files | Upload CSV, Excel, TXT, JSON, PDF or DOCX files, or paste URLs |

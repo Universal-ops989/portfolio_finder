@@ -1,14 +1,17 @@
-"""Portfolio database: listing with filters, details, favourites, clean-up."""
+"""Portfolio database: listing with filters, details, manual edits, favourites, clean-up."""
+import re
 from collections import Counter, defaultdict
 from typing import Literal
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationInfo, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Portfolio, SearchJob
+from app.services.extractor import normalize_phone
 from app.services.jobs import manager
 from app.services.portfolio_query import PortfolioFilters, apply_filters, filtered_query, serialize
 
@@ -139,8 +142,92 @@ def remove_duplicates(db: Session = Depends(get_db)) -> dict:
     return {"removed": removed, "groups": sum(1 for m in groups.values() if len(m) > 1)}
 
 
+TEXT_LIMITS = {
+    "full_name": 255, "professional_title": 255, "country": 120, "location": 255, "experience": 5000,
+    "business_email": 320, "business_phone": 40,
+}
+URL_FIELDS = ("github", "linkedin", "contact_page", "resume_url")
+LIST_FIELDS = ("skills", "education")
+EDITABLE_FIELDS = (*TEXT_LIMITS, "years_experience", *URL_FIELDS, *LIST_FIELDS)
+EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+
 class PortfolioUpdate(BaseModel):
-    favorite: bool
+    """Partial update: only the fields that are sent change. Null or "" clears a field."""
+
+    favorite: bool | None = None
+    full_name: str | None = None
+    professional_title: str | None = None
+    country: str | None = None
+    location: str | None = None
+    experience: str | None = None
+    years_experience: int | None = Field(default=None, ge=0, le=80)
+    business_email: str | None = None
+    business_phone: str | None = None
+    github: str | None = None
+    linkedin: str | None = None
+    contact_page: str | None = None
+    resume_url: str | None = None
+    skills: list[str] | None = Field(default=None, max_length=100)
+    education: list[str] | None = Field(default=None, max_length=30)
+
+    @field_validator(*TEXT_LIMITS, *URL_FIELDS, mode="before")
+    @classmethod
+    def _blank_is_null(cls, value: object, info: ValidationInfo) -> object:
+        if isinstance(value, str):
+            # Experience is free text and keeps its line breaks; everything else is one line.
+            value = value.strip() if info.field_name == "experience" else " ".join(value.split())
+            return value or None
+        return value
+
+    @field_validator(*TEXT_LIMITS)
+    @classmethod
+    def _text_length(cls, value: str | None, info: ValidationInfo) -> str | None:
+        limit = TEXT_LIMITS[info.field_name]
+        if value is not None and len(value) > limit:
+            raise ValueError(f"must be at most {limit} characters")
+        return value
+
+    @field_validator("business_email")
+    @classmethod
+    def _email(cls, value: str | None) -> str | None:
+        if value is not None and not EMAIL_RE.fullmatch(value):
+            raise ValueError("is not a valid email address")
+        return value
+
+    @field_validator("business_phone")
+    @classmethod
+    def _phone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        phone = normalize_phone(value)
+        if phone is None:
+            raise ValueError("is not a valid phone number")
+        return phone
+
+    @field_validator(*URL_FIELDS)
+    @classmethod
+    def _url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not re.match(r"https?://", value, re.I):
+            value = "https://" + value
+        parsed = urlsplit(value)
+        if not parsed.hostname or "." not in parsed.hostname or " " in value or len(value) > 512:
+            raise ValueError("is not a valid web address")
+        return value
+
+    @field_validator(*LIST_FIELDS)
+    @classmethod
+    def _clean_list(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        cleaned: list[str] = []
+        for item in value:
+            item = " ".join(item.split())[:300]
+            if item and item.lower() not in {c.lower() for c in cleaned}:
+                cleaned.append(item)
+        return cleaned
 
 
 @router.get("/{portfolio_id}")
@@ -156,7 +243,27 @@ def update_portfolio(portfolio_id: int, payload: PortfolioUpdate, db: Session = 
     portfolio = db.get(Portfolio, portfolio_id)
     if portfolio is None:
         raise HTTPException(404, "Portfolio not found")
-    portfolio.favorite = payload.favorite
+    sent = payload.model_fields_set
+    if "favorite" in sent and payload.favorite is not None:
+        portfolio.favorite = payload.favorite
+    edited = list(portfolio.edited_fields or [])
+    sources = dict(portfolio.sources or {})
+    for name in EDITABLE_FIELDS:
+        if name not in sent:
+            continue
+        value = getattr(payload, name)
+        if name in LIST_FIELDS:
+            value = value or []
+        if value == getattr(portfolio, name):
+            continue
+        setattr(portfolio, name, value)
+        if name == "skills":
+            portfolio.skills_text = "," + ",".join(s.lower() for s in value) + "," if value else ""
+        sources.pop(name, None)  # the value no longer comes from that page
+        if name not in edited:
+            edited.append(name)
+    portfolio.edited_fields = edited
+    portfolio.sources = sources
     db.commit()
     return serialize(portfolio, detail=True)
 

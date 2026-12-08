@@ -154,6 +154,7 @@ def serialize(p: Portfolio, *, detail: bool = False) -> dict:
             projects=p.projects or [],
             score_breakdown=p.score_breakdown or {},
             sources=p.sources or {},
+            edited_fields=p.edited_fields or [],
             pages_scraped=p.pages_scraped or [],
             rendered_with=p.rendered_with,
             extraction_method=p.extraction_method,

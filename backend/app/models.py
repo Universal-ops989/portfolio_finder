@@ -126,6 +126,8 @@ class Portfolio(Base):
     rendered_with: Mapped[str | None] = mapped_column(String(20), nullable=True)  # static | browser
     extraction_method: Mapped[str] = mapped_column(String(20), default="rules")  # rules | rules+ai
     favorite: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    # Names of fields corrected by hand; a re-scrape leaves these alone.
+    edited_fields: Mapped[list | None] = mapped_column(JSON, nullable=True, default=list)
     scraped_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 

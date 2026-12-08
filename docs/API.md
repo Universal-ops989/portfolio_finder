@@ -104,7 +104,7 @@ A comment line is sent every 15 seconds to keep the connection open.
 | GET | `/api/portfolios` | Paginated list. See query parameters below |
 | GET | `/api/portfolios/facets` | Distinct countries, skills, roles and jobs for filter controls |
 | GET | `/api/portfolios/{id}` | Full record including projects, education, score breakdown and the source page of each field |
-| PATCH | `/api/portfolios/{id}` | Body: `{"favorite": true}` |
+| PATCH | `/api/portfolios/{id}` | Partial update; send only what changes. `favorite`, or a manual correction of `full_name`, `professional_title`, `country`, `location`, `experience`, `years_experience`, `business_email`, `business_phone`, `github`, `linkedin`, `contact_page`, `resume_url`, `skills`, `education`. `null` or `""` clears a field. Corrected fields are listed in `edited_fields` and are kept when the site is re-scraped; the match score is not recalculated |
 | DELETE | `/api/portfolios/{id}` | Delete one record |
 | POST | `/api/portfolios/bulk` | Body: `{"ids": [1, 2], "action": "delete" \| "favorite" \| "unfavorite"}` |
 | POST | `/api/portfolios/dedupe` | Remove records that share a GitHub profile, LinkedIn profile or email; the best record of each group is kept |
