@@ -13,5 +13,5 @@ WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 COPY --from=build --chown=node:node /app ./
 USER node
-EXPOSE 3000
+EXPOSE 3001
 CMD ["npm", "run", "start"]
