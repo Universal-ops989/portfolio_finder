@@ -127,3 +127,112 @@ def trim_location(text: str) -> str:
         return text[: max(ends)].strip(" ,")
     # No recognisable region: keep the first comma-separated group, at most three words.
     return " ".join(text.split(",")[0].split()[:3])
+
+
+# Larger cities and tech hubs per US state / Canadian province, most populous first.
+# Used to widen a state-level search city by city once its first queries are used up,
+# and to credit a page that names a city in the requested state.
+REGION_CITIES: dict[str, tuple[str, ...]] = {
+    "Alabama": ("Birmingham", "Huntsville", "Montgomery", "Mobile", "Tuscaloosa", "Auburn"),
+    "Alaska": ("Anchorage", "Fairbanks", "Juneau"),
+    "Arizona": ("Phoenix", "Tucson", "Mesa", "Scottsdale", "Chandler", "Tempe", "Gilbert", "Flagstaff"),
+    "Arkansas": ("Little Rock", "Fayetteville", "Bentonville", "Fort Smith", "Springdale", "Rogers"),
+    "California": (
+        "Los Angeles", "San Francisco", "San Diego", "San Jose", "Oakland", "Sacramento", "Berkeley",
+        "Palo Alto", "Mountain View", "Santa Monica", "Irvine", "Pasadena", "Long Beach", "Fresno",
+        "Santa Clara", "Sunnyvale", "Santa Barbara", "Santa Cruz", "Riverside", "Anaheim",
+    ),
+    "Colorado": ("Denver", "Boulder", "Colorado Springs", "Fort Collins", "Aurora", "Lakewood"),
+    "Connecticut": ("Hartford", "New Haven", "Stamford", "Bridgeport", "Norwalk"),
+    "Delaware": ("Wilmington", "Dover", "Newark"),
+    "Florida": (
+        "Miami", "Orlando", "Tampa", "Jacksonville", "Fort Lauderdale", "St. Petersburg", "Tallahassee",
+        "Gainesville", "Boca Raton", "West Palm Beach", "Sarasota", "Naples",
+    ),
+    "Georgia": ("Atlanta", "Savannah", "Athens", "Augusta", "Alpharetta", "Marietta", "Macon"),
+    "Hawaii": ("Honolulu", "Hilo", "Kailua"),
+    "Idaho": ("Boise", "Meridian", "Nampa", "Idaho Falls", "Coeur d'Alene"),
+    "Illinois": ("Chicago", "Evanston", "Naperville", "Champaign", "Urbana", "Springfield", "Peoria"),
+    "Indiana": ("Indianapolis", "Bloomington", "Fort Wayne", "West Lafayette", "Carmel", "South Bend"),
+    "Iowa": ("Des Moines", "Iowa City", "Cedar Rapids", "Ames", "Davenport"),
+    "Kansas": ("Wichita", "Overland Park", "Kansas City", "Lawrence", "Topeka", "Olathe"),
+    "Kentucky": ("Louisville", "Lexington", "Bowling Green", "Covington"),
+    "Louisiana": ("New Orleans", "Baton Rouge", "Lafayette", "Shreveport"),
+    "Maine": ("Portland", "Bangor", "Lewiston"),
+    "Maryland": ("Baltimore", "Bethesda", "Silver Spring", "Annapolis", "Columbia", "Rockville", "Frederick"),
+    "Massachusetts": ("Boston", "Cambridge", "Somerville", "Worcester", "Springfield", "Lowell", "Newton", "Waltham"),
+    "Michigan": ("Detroit", "Ann Arbor", "Grand Rapids", "Lansing", "Kalamazoo", "Troy", "Dearborn"),
+    "Minnesota": ("Minneapolis", "St. Paul", "Rochester", "Duluth", "Bloomington"),
+    "Mississippi": ("Jackson", "Gulfport", "Hattiesburg", "Oxford"),
+    "Missouri": ("St. Louis", "Kansas City", "Springfield", "Columbia"),
+    "Montana": ("Missoula", "Bozeman", "Billings", "Helena"),
+    "Nebraska": ("Omaha", "Lincoln"),
+    "Nevada": ("Las Vegas", "Reno", "Henderson"),
+    "New Hampshire": ("Manchester", "Nashua", "Portsmouth", "Concord"),
+    "New Jersey": ("Newark", "Jersey City", "Hoboken", "Princeton", "Trenton", "Paterson", "New Brunswick"),
+    "New Mexico": ("Albuquerque", "Santa Fe", "Las Cruces"),
+    "New York": (
+        "New York City", "Brooklyn", "Manhattan", "Queens", "Bronx", "Staten Island", "Buffalo", "Rochester",
+        "Albany", "Syracuse", "Ithaca", "Long Island", "Yonkers", "White Plains",
+    ),
+    "North Carolina": ("Charlotte", "Raleigh", "Durham", "Chapel Hill", "Greensboro", "Asheville", "Wilmington", "Cary"),
+    "North Dakota": ("Fargo", "Bismarck", "Grand Forks"),
+    "Ohio": ("Columbus", "Cleveland", "Cincinnati", "Dayton", "Toledo", "Akron"),
+    "Oklahoma": ("Oklahoma City", "Tulsa", "Norman"),
+    "Oregon": ("Portland", "Eugene", "Salem", "Bend", "Beaverton", "Corvallis"),
+    "Pennsylvania": ("Philadelphia", "Pittsburgh", "Harrisburg", "Allentown", "State College", "Lancaster"),
+    "Rhode Island": ("Providence", "Warwick", "Newport"),
+    "South Carolina": ("Charleston", "Columbia", "Greenville", "Myrtle Beach"),
+    "South Dakota": ("Sioux Falls", "Rapid City"),
+    "Tennessee": ("Nashville", "Memphis", "Knoxville", "Chattanooga", "Franklin"),
+    "Texas": (
+        "Austin", "Houston", "Dallas", "San Antonio", "Fort Worth", "El Paso", "Plano", "Arlington", "Irving",
+        "Frisco", "Round Rock", "College Station",
+    ),
+    "Utah": ("Salt Lake City", "Provo", "Lehi", "Ogden", "Orem", "Park City", "St. George"),
+    "Vermont": ("Burlington", "Montpelier"),
+    "Virginia": ("Richmond", "Arlington", "Alexandria", "Virginia Beach", "Norfolk", "Charlottesville", "Reston", "Fairfax"),
+    "Washington": ("Seattle", "Bellevue", "Redmond", "Tacoma", "Spokane", "Kirkland", "Olympia"),
+    "West Virginia": ("Charleston", "Morgantown", "Huntington"),
+    "Wisconsin": ("Milwaukee", "Madison", "Green Bay"),
+    "Wyoming": ("Cheyenne", "Casper", "Laramie"),
+    "District of Columbia": ("Washington",),
+    "Alberta": ("Calgary", "Edmonton"),
+    "British Columbia": ("Vancouver", "Victoria", "Burnaby", "Surrey", "Kelowna"),
+    "Manitoba": ("Winnipeg",),
+    "New Brunswick": ("Fredericton", "Moncton"),
+    "Newfoundland and Labrador": ("St. John's",),
+    "Nova Scotia": ("Halifax",),
+    "Ontario": ("Toronto", "Ottawa", "Waterloo", "Mississauga", "Hamilton", "London", "Kitchener"),
+    "Prince Edward Island": ("Charlottetown",),
+    "Quebec": ("Montreal", "Quebec City", "Gatineau"),
+    "Saskatchewan": ("Saskatoon", "Regina"),
+}
+
+_REGIONS = {**US_STATES, **CA_PROVINCES}
+_REGION_LOOKUP = {name.lower(): name for name in _REGIONS} | {
+    abbr.lower(): name for name, abbr in _REGIONS.items()
+}
+_REGIONS_BY_COUNTRY = {"United States": tuple(US_STATES), "Canada": tuple(CA_PROVINCES)}
+
+
+def canonical_region(name: str | None) -> str | None:
+    """US state or Canadian province for a name or abbreviation in any case ("UTAH", "ut")."""
+    if not name:
+        return None
+    return _REGION_LOOKUP.get(" ".join(name.split()).lower())
+
+
+def region_abbreviation(region: str) -> str | None:
+    return _REGIONS.get(region)
+
+
+def region_cities(name: str | None) -> tuple[str, ...]:
+    region = canonical_region(name)
+    return REGION_CITIES.get(region, ()) if region else ()
+
+
+def country_regions(country: str) -> tuple[str, ...]:
+    """States / provinces of a country, when known."""
+    canonical = canonical_country(country)
+    return _REGIONS_BY_COUNTRY.get(canonical, ()) if canonical else ()

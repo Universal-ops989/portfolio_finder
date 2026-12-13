@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 
 from app.services.criteria import SearchCriteria
 from app.services.extractor import Extracted
+from app.services.geo import region_cities
 
 WEIGHTS = {
     "introduction": 12,
@@ -77,6 +78,9 @@ def _relevance(data: Extracted, criteria: SearchCriteria | None, text: str) -> t
             elif data.country and wanted_countries:
                 note = f"located in {data.country}, outside requested countries"
             local = [p for p in (criteria.city, criteria.state) if p]
+            if criteria.state and not criteria.city:
+                # A page naming a city of the requested state ("Brooklyn, NY") is in that state.
+                local += region_cities(criteria.state)
             if local and any(_contains(f"{(data.location or '').lower()} {text}", p) for p in local):
                 achieved = min(4.0, achieved + 2.0)
                 note += "; city/state matches"

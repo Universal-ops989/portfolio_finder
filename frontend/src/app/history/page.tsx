@@ -42,7 +42,7 @@ export default function HistoryPage() {
   const continueSearch = async (job: Job) => {
     try {
       const created = await api<Job>(`/api/jobs/${job.id}/continue`, { method: "POST" });
-      toast.success("Search continued", { description: "Picking up where the previous search stopped." });
+      toast.success("Search continued", { description: "Searching for more websites with the same conditions." });
       router.push(`/live?job=${created.id}`);
     } catch (err) {
       toast.error(errorMessage(err));
