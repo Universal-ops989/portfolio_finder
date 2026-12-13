@@ -155,7 +155,12 @@ API keys are encrypted at rest and never returned to the browser; the UI shows o
 
 Jobs survive restarts: if the backend stops while a job is running, the job is marked *paused* at startup and continues from its checkpoint when you press **Resume**.
 
-A search stops when it reaches its maximum number of websites. If result pages are still unread, **Continue search** (on the Live Scraping page and in Search History) starts a new job from where it stopped, so the next batch is fetched without re-reading earlier pages. Once every page has been read, widen the search instead: add stacks or search city by city.
+A search stops when it reaches its maximum number of websites or when every result page of its queries has been read. **Continue search** (on the Live Scraping page and in Search History) then starts a new job with the same conditions:
+
+- If result pages are still unread, it starts from where the previous job stopped, without re-reading earlier pages.
+- If every page has been read, it runs the next 50 variations of the same conditions that no earlier query covered: the cities of the requested state ("Brooklyn, NY") or the states of the requested country, more phrasings, and more hosting sites when *Other hosts* is selected. With the GitHub provider, the location search is split by language and by city.
+
+Websites already found by earlier jobs are skipped, so you can press **Continue search** again on each new job until it reports that every variation has been run. A state search such as *New York* has well over a thousand variations.
 
 Websites already in the database, and websites an earlier job could not reach or was not allowed to read, are counted as duplicates and are not queued again by later searches. Use **Retry failed** on the original job to try unreachable sites again. To refresh one, open it and press **Re-scrape**, or import its URL with *Re-scrape websites already in the database* ticked.
 

@@ -4,7 +4,7 @@ import pytest
 from app.services.criteria import SearchCriteria
 from app.services.discovery import candidate_from_url, evaluate_result
 from app.services.geo import country_code, country_in_text
-from app.services.query_builder import build_queries
+from app.services.query_builder import CONTINUE_BATCH, build_queries, more_queries
 from app.services.search import SearchError, SearchResult, create_provider
 from app.services.url_utils import extract_urls, normalize_url, site_key, site_root
 
@@ -219,3 +219,53 @@ def test_location_only_job_is_accepted(client):
     created = client.post("/api/jobs", json={"criteria": {"state": "Oregon"}, "start": False})
     assert created.status_code == 201 and created.json()["name"] == "Portfolios in Oregon"
     assert client.post("/api/jobs", json={"criteria": {}, "start": False}).status_code == 422
+
+
+def test_more_queries_widen_a_used_up_search_with_the_same_criteria():
+    criteria = SearchCriteria(
+        state="NEW YORK", countries=["United States"], excluded_keywords=["template"],
+        portfolio_types=["personal", "github_pages", "other_hosts"],
+    )
+    first = build_queries(criteria, "serper")
+    batch = more_queries(criteria, "serper", first)
+    assert len(batch) == CONTINUE_BATCH
+    # The first phrasing is tried across the state's cities before anything else.
+    assert batch[:3] == [
+        '"portfolio" "about me" "New York City" -"template"',
+        '"portfolio" "about me" "Brooklyn, NY" -"template"',
+        '"portfolio" "about me" "Manhattan, NY" -"template"',
+    ]
+    # Every variation keeps the exclusions, and none repeats a query already run.
+    everything = more_queries(criteria, "serper", first, limit=10**6)
+    assert all(q.endswith('-"template"') for q in everything)
+    assert len({q.lower() for q in everything}) == len(everything)
+    assert not {q.lower() for q in everything} & {q.lower() for q in first}
+    assert 'site:carrd.co "portfolio" "Buffalo, NY" -"template"' in everything
+    # Continuing from the whole chain eventually runs out.
+    assert more_queries(criteria, "serper", first + everything) == []
+
+
+def test_more_queries_for_city_roles_and_github():
+    city = SearchCriteria(titles=["Designer"], city="Austin", state="tx")
+    batch = more_queries(city, "brave", build_queries(city, "brave"))
+    assert batch[0] == '"Designer" "portfolio" "Austin, TX"'
+    assert all("Austin" in q for q in more_queries(city, "brave", [], limit=10**6))
+    # A place the app has no data for still gets more phrasings, but no invented places.
+    abroad = SearchCriteria(city="Lagos")
+    assert all(q.endswith('"Lagos"') for q in more_queries(abroad, "serper", build_queries(abroad), limit=10**6))
+
+    github = SearchCriteria(state="Utah")
+    gh_first = build_queries(github, "github")
+    gh_more = more_queries(github, "github", gh_first, limit=10**6)
+    assert gh_more[0] == 'users: type:user location:"Utah" language:"JavaScript" repos:>2'
+    assert 'users: type:user location:"Provo" repos:>2' in gh_more
+    assert not set(gh_more) & set(gh_first)
+
+
+def test_city_in_requested_state_counts_as_location_match():
+    from app.services.classifier import _relevance
+    from app.services.extractor import Extracted
+
+    data = Extracted(portfolio_url="https://jane.dev", text="Designer based in Brooklyn, NY")
+    achieved, note = _relevance(data, SearchCriteria(state="New York"), data.text.lower())
+    assert "city/state matches" in note and achieved > 0

@@ -6,8 +6,10 @@ import httpx
 import pytest
 from openpyxl import Workbook, load_workbook
 
+from app.api.jobs import next_queries
 from app.models import JobStatus, SearchJob
 from app.services.jobs import manager
+from app.services.query_builder import CONTINUE_BATCH
 from app.services.scraper.fetcher import Fetcher
 from app.services.search import SearchError, SearchResult
 from tests.fixtures.sites import FakeWeb
@@ -378,13 +380,29 @@ async def test_continue_search_starts_from_the_previous_checkpoint(api, db):
     # job already failed to reach, are skipped as duplicates rather than queued again.
     assert third["progress"]["discovered"] == 1 and third["progress"]["duplicates"] >= 2
 
-    # Once every query has been read to the end, continuing is refused with an explanation.
+    # Once every query has been read to the end, continuing runs new variations of the same
+    # criteria (here: the states of the requested country), after the queries already run.
     exhausted = db.get(SearchJob, third["id"])
     exhausted.query_index = len(exhausted.queries)
     db.commit()
-    assert (await api.get(f"/api/jobs/{third['id']}")).json()["can_continue"] is False
-    refused = await api.post(f"/api/jobs/{third['id']}/continue")
-    assert refused.status_code == 409 and "every available result page" in refused.json()["detail"]
+    assert (await api.get(f"/api/jobs/{third['id']}")).json()["can_continue"] is True
+    provider.calls.clear()
+    fourth = await wait_for(api, (await api.post(f"/api/jobs/{third['id']}/continue")).json()["id"])
+    old_queries = exhausted.queries
+    new_queries = fourth["queries"][len(old_queries):]
+    assert fourth["queries"][: len(old_queries)] == old_queries and len(new_queries) == CONTINUE_BATCH
+    assert not {q.lower() for q in new_queries} & {q.lower() for q in old_queries}
+    assert provider.calls[0] == (new_queries[0], 0) and '"Alabama"' in new_queries[0]
+    assert fourth["criteria"] == first["criteria"]
+
+    # When every variation has been run too, continuing is refused with an explanation.
+    done = db.get(SearchJob, fourth["id"])
+    done.queries = done.queries + next_queries(done, limit=10**6)
+    done.query_index = len(done.queries)
+    db.commit()
+    assert (await api.get(f"/api/jobs/{fourth['id']}")).json()["can_continue"] is False
+    refused = await api.post(f"/api/jobs/{fourth['id']}/continue")
+    assert refused.status_code == 409 and "every variation" in refused.json()["detail"]
     imported = await wait_for(api, (await api.post("/api/import/start", json={"urls": ["janedoe.dev"], "rescrape_existing": True})).json()["id"])
     assert imported["can_continue"] is False
     assert (await api.post(f"/api/jobs/{imported['id']}/continue")).status_code == 409

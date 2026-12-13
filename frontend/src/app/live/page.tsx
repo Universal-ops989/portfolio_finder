@@ -112,7 +112,7 @@ function LiveMonitor() {
     setBusy("continue");
     try {
       const created = await api<Job>(`/api/jobs/${jobId}/continue`, { method: "POST" });
-      toast.success("Search continued", { description: "Picking up where this search stopped." });
+      toast.success("Search continued", { description: "Searching for more websites with the same conditions." });
       void mutateJobs();
       router.replace(`/live?job=${created.id}`);
     } catch (err) {
@@ -322,7 +322,9 @@ function LiveMonitor() {
           {job?.can_continue && (
             <>
               <span className="mr-auto text-sm text-muted-foreground">
-                This search stopped at its maximum of {job.criteria.max_results?.toLocaleString()} websites. More result pages are still unread.
+                {job.progress.query_index < job.progress.queries_total
+                  ? `This search stopped at its maximum of ${job.criteria.max_results?.toLocaleString()} websites. More result pages are still unread.`
+                  : "Every query of this search has been read. Continue search runs new variations of the same conditions (cities in the state, more phrasings and hosting sites) and skips websites already found."}
               </span>
               <Button variant="outline" disabled={busy !== null} onClick={continueSearch}>
                 {busy === "continue" ? <Loader2 className="size-3.5 animate-spin" /> : <FastForward className="size-3.5" />}

@@ -15,7 +15,7 @@ from app.services.criteria import REQUIRABLE_FIELDS, SearchCriteria
 from app.services.geo import COUNTRIES
 from app.services.jobs import job_progress, manager
 from app.services.lexicon import SKILLS
-from app.services.query_builder import build_queries
+from app.services.query_builder import CONTINUE_BATCH, build_queries, more_queries
 from app.services.search import PROVIDERS
 
 router = APIRouter(prefix="/api", tags=["jobs"])
@@ -61,12 +61,19 @@ def serialize_job(db: Session, job: SearchJob) -> dict:
 
 
 def can_continue(job: SearchJob) -> bool:
-    """A finished search that stopped at its result limit with result pages still unread."""
-    return (
-        job.source == "search"
-        and job.status == JobStatus.COMPLETED
-        and job.query_index < len(job.queries or [])
-    )
+    """A finished search with result pages still unread, or new query variations left to run."""
+    if job.source != "search" or job.status != JobStatus.COMPLETED:
+        return False
+    return job.query_index < len(job.queries or []) or bool(next_queries(job, limit=1))
+
+
+def next_queries(job: SearchJob, provider: str | None = None, limit: int = CONTINUE_BATCH) -> list[str]:
+    """Variations of a search's criteria that none of its queries covered yet."""
+    try:
+        criteria = SearchCriteria(**(job.criteria or {}))
+    except ValueError:
+        return []
+    return more_queries(criteria, provider or job.provider or criteria.provider, job.queries or [], limit)
 
 
 def get_job_or_404(db: Session, job_id: int) -> SearchJob:
@@ -241,23 +248,32 @@ async def rerun_job(job_id: int, db: Session = Depends(get_db)) -> dict:
 async def continue_job(job_id: int, db: Session = Depends(get_db)) -> dict:
     """Start a new job that carries on from where a finished search stopped.
 
-    The new job uses the same criteria and queries and begins at the previous
-    job's checkpoint (query and result page) instead of the first page, so it
-    discovers the next batch of websites up to the same maximum.
+    The new job uses the same criteria. If result pages are still unread, it
+    begins at the previous job's checkpoint (query and result page) instead of
+    the first page. If every page has been read, it runs the next batch of query
+    variations of the same criteria (cities of the requested state, more
+    phrasings, more hosts) that no earlier query covered. Either way it discovers
+    the next batch of websites up to the same maximum.
     """
     previous = get_job_or_404(db, job_id)
     if previous.source != "search":
         raise HTTPException(409, "Only search jobs can be continued.")
     if previous.status != JobStatus.COMPLETED:
         raise HTTPException(409, "This job has not finished. Use resume to carry on with it.")
-    if not can_continue(previous):
-        raise HTTPException(
-            409,
-            "This search has already read every available result page. "
-            "Change the stack, city or keywords to find more portfolios.",
-        )
     settings = settings_service.load(db)
     provider = previous.provider or settings.search_provider
+    queries = list(previous.queries or [])
+    query_index, query_page = previous.query_index, previous.query_page
+    if query_index >= len(queries):
+        extra = next_queries(previous, provider)
+        if not extra:
+            raise HTTPException(
+                409,
+                "This search has already read every available result page and every variation of its "
+                "criteria. Change the stack, city or keywords to find more portfolios.",
+            )
+        query_index, query_page = len(queries), 0
+        queries += extra
     if PROVIDERS[provider].requires_key and not settings.provider_key(provider):
         raise HTTPException(
             400, f"No API key is configured for {PROVIDERS[provider].label}. Add one on the Settings page."
@@ -269,9 +285,9 @@ async def continue_job(job_id: int, db: Session = Depends(get_db)) -> dict:
         source="search",
         provider=provider,
         criteria=previous.criteria,
-        queries=list(previous.queries or []),
-        query_index=previous.query_index,
-        query_page=previous.query_page,
+        queries=queries,
+        query_index=query_index,
+        query_page=query_page,
     )
     db.add(job)
     db.commit()
