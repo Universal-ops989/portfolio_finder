@@ -22,6 +22,26 @@ class SearchError(Exception):
         self.fatal = fatal
 
 
+# Words in a provider's error message that mean the account, not the query, is the problem.
+_ACCOUNT_PROBLEMS = ("credit", "quota", "limit exceeded", "billing", "subscription", "payment", "plan")
+
+
+def _error_message(response: httpx.Response) -> str:
+    """The provider's own explanation of an error response ("Not enough credits"), if any."""
+    try:
+        payload = response.json()
+    except ValueError:
+        return " ".join(response.text.split())[:200]
+    if isinstance(payload, dict):
+        for key in ("message", "error", "detail"):
+            value = payload.get(key)
+            if isinstance(value, dict):
+                value = value.get("message") or value.get("detail")
+            if isinstance(value, str) and value.strip():
+                return " ".join(value.split())[:200]
+    return ""
+
+
 class SearchProvider(ABC):
     name: str = ""
     label: str = ""
@@ -75,7 +95,16 @@ class SearchProvider(ABC):
                 await asyncio.sleep(min(delay, 30.0))
                 continue
             if response.status_code >= 400:
-                raise SearchError(f"{self.label} returned HTTP {response.status_code} for this query.")
+                reason = _error_message(response)
+                if any(word in reason.lower() for word in _ACCOUNT_PROBLEMS):
+                    # e.g. Serper answers HTTP 400 "Not enough credits": every other query would fail too.
+                    raise SearchError(
+                        f"{self.label}: {reason} (HTTP {response.status_code}). Top up the {self.label} account, "
+                        "or switch to another provider in Settings (GitHub is free).",
+                        fatal=True,
+                    )
+                detail = f": {reason}" if reason else ""
+                raise SearchError(f"{self.label} returned HTTP {response.status_code} for this query{detail}.")
             try:
                 return self._parse(response.json())
             except ValueError as exc:
