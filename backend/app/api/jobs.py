@@ -105,11 +105,16 @@ def preview(criteria: SearchCriteria, db: Session = Depends(get_db)) -> dict:
     provider = criteria.provider or settings.search_provider
     queries = build_queries(criteria, provider)
     page_size = PROVIDERS[provider].page_size
+    # With auto-continue, every variation may run until max_results is reached.
+    variations = len(more_queries(criteria, provider, queries, limit=100_000)) if criteria.auto_continue else 0
     return {
         "queries": queries,
         "provider": provider,
         "provider_configured": bool(settings.provider_key(provider)) or not PROVIDERS[provider].requires_key,
-        "max_api_requests": min(len(queries) * PROVIDERS[provider].max_pages, -(-criteria.max_results * 3 // page_size)),
+        "more_variations": variations,
+        "max_api_requests": min(
+            (len(queries) + variations) * PROVIDERS[provider].max_pages, -(-criteria.max_results * 3 // page_size)
+        ),
     }
 
 

@@ -22,6 +22,7 @@ from app.services.criteria import SearchCriteria
 from app.services.discovery import evaluate_result
 from app.services.geo import country_code
 from app.services.pipeline import SiteResult, build_fetcher, process_site
+from app.services.query_builder import more_queries
 from app.services.scraper.browser import BrowserRenderer
 from app.services.scraper.fetcher import Fetcher
 from app.services.search import SearchError, SearchProvider, create_provider
@@ -30,6 +31,8 @@ from app.services.settings_service import RuntimeSettings
 logger = logging.getLogger(__name__)
 
 MAX_LOG_ROWS_PER_JOB = 2000
+# Auto-continue gives up after this many batches of variations in a row found no new website.
+AUTO_CONTINUE_IDLE_BATCHES = 2
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -356,6 +359,7 @@ class JobRunner:
         excluded = set(settings.excluded_domains)
         region = country_code(criteria.countries[0]) if len(criteria.countries) == 1 else None
         error: str | None = None
+        idle_batches, batch_start = 0, None
         try:
             while True:
                 await self._gate()
@@ -363,8 +367,34 @@ class JobRunner:
                     job = db.get(SearchJob, self.job_id)
                     discovered = db.scalar(select(func.count()).select_from(Site).where(Site.job_id == self.job_id))
                     index, page = job.query_index, job.query_page
-                if index >= len(queries) or discovered >= criteria.max_results:
+                if discovered >= criteria.max_results:
                     break
+                if index >= len(queries):
+                    if not criteria.auto_continue:
+                        break
+                    # Auto-continue: append the next variations of the same criteria to this job.
+                    idle_batches = idle_batches + 1 if batch_start is not None and discovered == batch_start else 0
+                    if idle_batches >= AUTO_CONTINUE_IDLE_BATCHES:
+                        self.log(
+                            f"Auto-continue stopped: the last {AUTO_CONTINUE_IDLE_BATCHES} batches of variations "
+                            "found no new websites.",
+                            "warning",
+                        )
+                        break
+                    extra = more_queries(criteria, provider_name, queries)
+                    if not extra:
+                        self.log("Auto-continue finished: every variation of this search has been run.")
+                        break
+                    queries += extra
+                    batch_start = discovered
+                    with session_scope() as db:
+                        db.get(SearchJob, self.job_id).queries = list(queries)
+                    self.log(
+                        f"All queries read with {discovered} of {criteria.max_results} websites found. "
+                        f"Auto-continue: running {len(extra)} more variations of this search."
+                    )
+                    self.emit_progress()
+                    continue
                 query = queries[index]
                 self._current_query = query
                 self.emit_progress(force=False)
