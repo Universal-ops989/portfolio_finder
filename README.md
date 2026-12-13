@@ -162,6 +162,8 @@ A search stops when it reaches its maximum number of websites or when every resu
 
 Websites already found by earlier jobs are skipped, so you can press **Continue search** again on each new job until it reports that every variation has been run. A state search such as *New York* has well over a thousand variations.
 
+To skip the pressing, switch on **Auto-continue until the maximum** on the New Search page. When the search has read every query before reaching its maximum, it adds the next variations to the same job by itself and keeps going. It stops at the maximum, when no variation is left, or when two batches of variations in a row found no new website (to avoid spending API requests for nothing; **Continue search** still picks up from there). The query preview shows how many variations may run and the resulting maximum number of API requests.
+
 Websites already in the database, and websites an earlier job could not reach or was not allowed to read, are counted as duplicates and are not queued again by later searches. Use **Retry failed** on the original job to try unreachable sites again. To refresh one, open it and press **Re-scrape**, or import its URL with *Re-scrape websites already in the database* ticked.
 
 ## How it works

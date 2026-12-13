@@ -60,6 +60,7 @@ Statuses: `pending`, `running`, `paused`, `stopped`, `completed`, `failed`.
   "portfolio_types": ["personal", "github_pages", "vercel", "netlify", "other_hosts"],
   "website_domain": null,
   "max_results": 1000,
+  "auto_continue": false,
   "required_fields": ["business_email"],
   "excluded_keywords": ["agency"],
   "excluded_domains": ["example.com"],
@@ -68,7 +69,7 @@ Statuses: `pending`, `running`, `paused`, `stopped`, `completed`, `failed`.
 }
 ```
 
-Either describe who to find (`titles`, `keywords` or `skills`) or where (`countries`, `state` or `city`); one of the two is enough. `provider` is `brave`, `serper`, `github` or `null` for the configured default. `required_fields` may contain `full_name`, `professional_title`, `location`, `skills`, `projects`, `github`, `linkedin`, `business_email`, `business_phone`, `resume_url`.
+Either describe who to find (`titles`, `keywords` or `skills`) or where (`countries`, `state` or `city`); one of the two is enough. `provider` is `brave`, `serper`, `github` or `null` for the configured default. With `auto_continue`, a search that has read every query before reaching `max_results` appends the next variations of its criteria (as `POST /api/jobs/{id}/continue` would) and keeps going, until `max_results` is reached, no variation is left, or two batches in a row find no new website. `POST /api/jobs/preview` then also returns `more_variations`, and `max_api_requests` includes them. `required_fields` may contain `full_name`, `professional_title`, `location`, `skills`, `projects`, `github`, `linkedin`, `business_email`, `business_phone`, `resume_url`.
 
 ### Progress object
 

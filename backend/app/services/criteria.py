@@ -53,6 +53,9 @@ class SearchCriteria(BaseModel):
     portfolio_types: list[PortfolioType] = Field(default_factory=lambda: ["personal"])
     website_domain: str | None = Field(default=None, max_length=255)
     max_results: int = Field(default=100, ge=1, le=5000)
+    # When every query has been read before max_results is reached, keep going with
+    # new variations of the same criteria (see query_builder.more_queries).
+    auto_continue: bool = False
     required_fields: list[RequiredField] = Field(default_factory=list)
     excluded_keywords: list[str] = Field(default_factory=list, max_length=30)
     excluded_domains: list[str] = Field(default_factory=list, max_length=200)

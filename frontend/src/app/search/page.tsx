@@ -15,6 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { api, errorMessage, fetcher, type Criteria, type Job, type Options, type Settings } from "@/lib/api";
 import { titleCase } from "@/lib/format";
 
@@ -29,6 +30,7 @@ const EMPTY: Criteria = {
   portfolio_types: ["personal"],
   website_domain: null,
   max_results: 100,
+  auto_continue: false,
   required_fields: [],
   excluded_keywords: [],
   excluded_domains: [],
@@ -48,6 +50,7 @@ interface Preview {
   queries: string[];
   provider: string;
   provider_configured: boolean;
+  more_variations: number;
   max_api_requests: number;
 }
 
@@ -319,6 +322,17 @@ export default function SearchPage() {
                   }}
                 />
               </Field>
+              <label className="flex items-start gap-3">
+                <Switch checked={criteria.auto_continue} onCheckedChange={(checked) => set("auto_continue", checked)} className="mt-0.5" />
+                <span>
+                  <span className="block text-sm font-medium">Auto-continue until the maximum</span>
+                  <span className="block text-xs text-muted-foreground">
+                    When every query has been read first, keep searching with new variations of the same conditions (cities in the state, more
+                    phrasings and hosting sites). Stops at the maximum, when no variations are left, or when two batches in a row find nothing new.
+                    Uses more API requests.
+                  </span>
+                </span>
+              </label>
               <Field label="Minimum relevance score" htmlFor="min-score" hint={`Default from settings: ${settings?.min_score ?? 50}`}>
                 <Input
                   id="min-score"
@@ -354,7 +368,9 @@ export default function SearchPage() {
               <CardHeader>
                 <CardTitle>{preview.queries.length} generated queries</CardTitle>
                 <CardDescription>
-                  Via {titleCase(preview.provider)} · up to {preview.max_api_requests} API requests
+                  Via {titleCase(preview.provider)}
+                  {preview.more_variations > 0 && <> · then up to {preview.more_variations.toLocaleString()} more variations (auto-continue)</>} · up to{" "}
+                  {preview.max_api_requests.toLocaleString()} API requests
                 </CardDescription>
               </CardHeader>
               <CardContent>

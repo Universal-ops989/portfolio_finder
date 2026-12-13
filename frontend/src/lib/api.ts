@@ -108,6 +108,7 @@ export interface Criteria {
   portfolio_types: string[];
   website_domain: string | null;
   max_results: number;
+  auto_continue: boolean;
   required_fields: string[];
   excluded_keywords: string[];
   excluded_domains: string[];

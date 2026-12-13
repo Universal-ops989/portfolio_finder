@@ -7,7 +7,7 @@ import pytest
 from openpyxl import Workbook, load_workbook
 
 from app.api.jobs import next_queries
-from app.models import JobStatus, SearchJob
+from app.models import JobLog, JobStatus, SearchJob
 from app.services.jobs import manager
 from app.services.query_builder import CONTINUE_BATCH
 from app.services.scraper.fetcher import Fetcher
@@ -444,3 +444,67 @@ async def test_manual_edits_validate_and_survive_a_rescrape(api):
     assert fresh["location"] == "Portland, Oregon" and fresh["business_email"] is None and fresh["skills"] == ["Rust", "Go"]
     assert fresh["full_name"] == before["full_name"] and fresh["sources"]["full_name"]
     assert "location" not in fresh["sources"]
+
+
+class _UniquePerQuery:
+    """One new website per query (page 1 only), for the queries `answers` accepts."""
+
+    label, page_size, max_pages = "Fake Search", 4, 3
+
+    def __init__(self, answers=lambda query: True):
+        self.answers, self.calls, self.seen = answers, [], {}
+
+    async def search(self, query, page=0, country_code=None):
+        self.calls.append((query, page))
+        if page or not self.answers(query):
+            return []
+        n = self.seen.setdefault(query, len(self.seen))
+        return [SearchResult(f"https://person{n}.dev/", f"Person {n} - Designer", "Portfolio")]
+
+    async def aclose(self):
+        pass
+
+
+def _logs(db, job_id):
+    db.expire_all()
+    return [row.message for row in db.query(JobLog).filter(JobLog.job_id == job_id)]
+
+
+async def test_auto_continue_runs_new_variations_until_the_maximum(api, db):
+    provider = _UniquePerQuery()
+    manager.provider_factory = lambda name, key: provider
+    criteria = {"city": "Lagos", "max_results": 10, "auto_continue": True}
+
+    preview = (await api.post("/api/jobs/preview", json=criteria)).json()
+    assert len(preview["queries"]) == 6 and preview["more_variations"] == 20
+
+    job = await wait_for(api, (await api.post("/api/jobs", json={"criteria": criteria})).json()["id"])
+    # The 6 generated queries found 6 websites; auto-continue added variations to the same job
+    # and stopped as soon as the maximum was reached.
+    assert job["status"] == "completed" and job["progress"]["discovered"] == 10
+    assert len(job["queries"]) == 26 and len(provider.calls) == 10
+    assert job["queries"][:6] == preview["queries"]
+    assert any("Auto-continue: running 20 more variations" in m for m in _logs(db, job["id"]))
+
+    # Without the option the same search stops after its own queries.
+    provider.seen.clear()
+    plain = await wait_for(api, (await api.post("/api/jobs", json={"criteria": {**criteria, "auto_continue": False}})).json()["id"])
+    assert len(plain["queries"]) == 6 and plain["can_continue"] is True
+
+
+async def test_auto_continue_gives_up_after_batches_that_find_nothing(api, db):
+    from app.services.query_builder import build_queries
+    from app.services.criteria import SearchCriteria
+
+    criteria = {"state": "New York", "max_results": 500, "auto_continue": True}
+    first = set(build_queries(SearchCriteria(**criteria), "brave"))
+    provider = _UniquePerQuery(answers=lambda query: query in first)
+    manager.provider_factory = lambda name, key: provider
+
+    job = await wait_for(api, (await api.post("/api/jobs", json={"criteria": criteria})).json()["id"])
+    assert job["status"] == "completed" and job["progress"]["discovered"] == len(first)
+    # Two batches of variations found nothing new, so no third batch was added.
+    assert len(job["queries"]) == len(first) + 2 * CONTINUE_BATCH
+    assert any("Auto-continue stopped" in m for m in _logs(db, job["id"]))
+    # Manual Continue search is still offered for the remaining variations.
+    assert job["can_continue"] is True
