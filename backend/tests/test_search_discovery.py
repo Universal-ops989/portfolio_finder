@@ -195,6 +195,27 @@ async def test_provider_errors():
         create_provider("nope", "k")
 
 
+async def test_out_of_credits_stops_the_search_and_says_why():
+    # Serper reports an empty account as HTTP 400, not 402: every query would fail the same way.
+    broke = httpx.MockTransport(lambda r: httpx.Response(400, json={"message": "Not enough credits", "statusCode": 400}))
+    provider = create_provider("serper", "key", transport=broke)
+    provider.min_interval = 0
+    with pytest.raises(SearchError) as no_credits:
+        await provider.search("q")
+    assert no_credits.value.fatal and "Not enough credits" in str(no_credits.value)
+    assert "Top up the Serper account" in str(no_credits.value)
+    await provider.aclose()
+
+    # Any other 400 concerns that query only, and now carries the provider's reason.
+    bad_query = httpx.MockTransport(lambda r: httpx.Response(400, json={"message": "Query too long"}))
+    provider = create_provider("serper", "key", transport=bad_query)
+    provider.min_interval = 0
+    with pytest.raises(SearchError) as rejected:
+        await provider.search("q")
+    assert not rejected.value.fatal and str(rejected.value) == "Serper returned HTTP 400 for this query: Query too long."
+    await provider.aclose()
+
+
 def test_search_test_endpoint_reports_missing_key(client):
     body = client.post("/api/settings/test-search", json={}).json()
     assert body["ok"] is False and "No API key" in body["message"]
