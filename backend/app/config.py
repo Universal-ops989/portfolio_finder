@@ -24,7 +24,7 @@ class AppConfig(BaseSettings):
     # Used to derive the key that encrypts stored API credentials. When empty a
     # random key is generated once and kept in data/secret.key.
     secret_key: str = ""
-    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    cors_origins: str = "http://localhost:3001,http://127.0.0.1:3001"
 
     # Optional credential fallbacks; values saved through the Settings API win.
     brave_api_key: str = ""

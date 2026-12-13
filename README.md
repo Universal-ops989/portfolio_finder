@@ -35,6 +35,10 @@ Works on Windows, macOS and Linux. SQLite is used by default, so no database ser
 
 ## Quick start
 
+**Windows, one click:** double-click `start.bat` in the project folder. It sets everything up on the first run (Python environment, packages, Chromium, frontend packages), starts the backend and the dashboard in two windows and opens <http://localhost:3001>. The backend runs on port 8001; both ports can be changed at the top of the file. Close the two windows to stop the app.
+
+Or start each part by hand:
+
 ### 1. Backend
 
 macOS / Linux:
@@ -71,7 +75,7 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:3000>.
+Open <http://localhost:3001>.
 
 If the backend runs somewhere other than `http://localhost:8000`, create `frontend/.env.local` with `NEXT_PUBLIC_API_URL=http://your-host:port` and add the frontend's address to `CORS_ORIGINS` on the backend.
 
@@ -101,7 +105,7 @@ cp .env.example .env        # optional: set SECRET_KEY and API keys
 docker compose up --build
 ```
 
-This starts PostgreSQL, the backend on port 8000 and the dashboard on port 3000. Set `INSTALL_BROWSER=false` in `.env` to skip Chromium and build a much smaller backend image (static HTML only).
+This starts PostgreSQL, the backend on port 8000 and the dashboard on port 3001. Set `INSTALL_BROWSER=false` in `.env` to skip Chromium and build a much smaller backend image (static HTML only).
 
 ## Configuration
 
@@ -111,7 +115,7 @@ Environment variables (see [.env.example](.env.example)). The backend reads `.en
 |---|---|---|
 | `DATABASE_URL` | SQLite file in `backend/data/` | For PostgreSQL: `postgresql+psycopg://user:password@host:5432/dbname` |
 | `SECRET_KEY` | generated into `backend/data/secret.key` | Derives the key that encrypts stored API keys. Set it explicitly in production and keep it stable |
-| `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Origins allowed to call the API |
+| `CORS_ORIGINS` | `http://localhost:3001,http://127.0.0.1:3001` | Origins allowed to call the API |
 | `BRAVE_API_KEY`, `SERPER_API_KEY`, `GITHUB_API_KEY`, `ANTHROPIC_API_KEY` | empty | Optional fallbacks. Keys saved on the Settings page take precedence |
 | `USER_AGENT` | `PortfolioFinderBot/1.0 (+repository URL)` | Sent with every request and matched against robots.txt |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Backend URL used by the browser (frontend, build time) |
@@ -281,7 +285,7 @@ docker-compose.yml  .env.example
 |---|---|
 | "Cannot reach the backend" in the dashboard | Start the backend, or set `NEXT_PUBLIC_API_URL` to its address and restart `npm run dev` |
 | Requests blocked by CORS | Add the dashboard's origin to `CORS_ORIGINS` and restart the backend |
-| Port 8000 or 3000 is already in use | `uvicorn app.main:app --port 8010` and `NEXT_PUBLIC_API_URL=http://localhost:8010`; `npm run dev -- -p 3010` and add `http://localhost:3010` to `CORS_ORIGINS` |
+| Port 8000 or 3001 is already in use | `uvicorn app.main:app --port 8010` and `NEXT_PUBLIC_API_URL=http://localhost:8010`; `npm run dev -- -p 3010` and add `http://localhost:3010` to `CORS_ORIGINS` |
 | "No API key is configured" | Switch the provider to GitHub, or add a Serper or Brave key on the Settings page |
 | "rate limit or quota reached" | The search plan's quota is used up; wait or upgrade, then resume the job |
 | "Playwright browser is not available" in the log | Run `playwright install chromium` in the backend environment, or switch the setting off |
